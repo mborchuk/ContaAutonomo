@@ -780,7 +780,10 @@ and `modules/calendar/README.md`).
   and up to five more (`calendar_config` key `zones`); a timed event shows in
   each, and the page has a clock per zone. In the `.ics`, timed events are UTC
 - Function: `calendar.events_between(date_from, date_to)`
-- Sources: Fiscal Calendar (`es.tax_deadlines`)
+- Sources: Fiscal Calendar (`es.tax_deadlines`: last filing days, VAT advance debits), the
+  Calendar itself (`invoices.due`: unpaid issued invoices by due date), Recurring Invoices
+  (`recurring.drafts`), Documents (`documents.dates`: expiry, retention end), RETA Advisor
+  (`es.reta_payments`: the quota debit on the last weekday of the month, with a quota set)
 
 ### Fiscal Calendar (`fiscal_calendar`)
 

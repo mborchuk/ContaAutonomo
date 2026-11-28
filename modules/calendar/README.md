@@ -68,9 +68,15 @@ def calendar_events(self, date_from, date_to):
 `events.clean_event` checks every event; one that does not fit is dropped and
 logged. Return only the events between `date_from` and `date_to`.
 
-Sources today: **Tax deadlines** (`es.tax_deadlines`, Fiscal Calendar): the
-last filing day of each form you file, and the VAT advance debits of a
-yearly-VAT year.
+Sources today:
+
+| Source (`id`) | Module | Events |
+|---|---|---|
+| Tax deadlines (`es.tax_deadlines`) | Fiscal Calendar | The last filing day of each form you file; the VAT advance debits of a yearly-VAT year |
+| Invoices due (`invoices.due`) | Calendar (core invoices) | The due date of each issued or pending invoice not paid: overdue red, due within 7 days amber. Title: the invoice number |
+| Recurring invoices (`recurring.drafts`) | Recurring Invoices | Each day an active template makes a draft in the period, by its cadence; the template name in the details |
+| Documents (`documents.dates`) | Documents | Expiry dates (amber within 30 days, red when passed) and the day a declared record's retention ends. Title: the identifier (`DOC-2031-0001`); the name in the details |
+| Social Security (RETA) (`es.reta_payments`) | RETA Advisor | The monthly quota debit, the last weekday of each month, only when Settings → General has a monthly quota. No amount |
 
 The registry function `calendar.events_between(date_from, date_to)` returns
 the same events as plain values.

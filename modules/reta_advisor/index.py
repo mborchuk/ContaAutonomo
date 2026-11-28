@@ -13,7 +13,7 @@ tax_management module keep owning the SS money line, so no double counting.
 """
 
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 
@@ -235,7 +235,31 @@ class RetaAdvisorModule(BaseModule):
         return [{'type': 'year_table', 'id': CHECK_RETA['id'], 'name': CHECK_RETA['name'],
                  'holds': CHECK_RETA['holds'], 'steps': CHECK_RETA['steps'],
                  'links': CHECK_RETA['links'], 'after_check': CHECK_RETA['after_check'],
-                 'action': action, 'validate': validate}]
+                 'action': action, 'validate': validate},
+                {'type': 'calendar_events', 'id': 'es.reta_payments',
+                 'name': 'Social Security (RETA)', 'action': self.calendar_events}]
+
+    def calendar_events(self, date_from, date_to):
+        """The monthly RETA debit: the Tesorería General de la Seguridad
+        Social charges the quota on the last working day of each month. Only
+        when a monthly quota is set (Settings → General), so an owner who
+        does not pay RETA sees nothing. No amount in the title."""
+        settings = self.core.get_settings()
+        if not (settings and settings.social_security_monthly):
+            return []
+        out = []
+        year, month = date_from.year, date_from.month
+        while (year, month) <= (date_to.year, date_to.month):
+            last = date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)
+            while last.weekday() >= 5:          # Saturday, Sunday
+                last -= timedelta(days=1)
+            if date_from <= last <= date_to:
+                out.append({'id': f'quota:{last:%Y-%m}', 'title': 'Social Security (RETA) quota',
+                            'start': last, 'kind': 'payment', 'url': '/reta-advisor/',
+                            'details': 'Debited on the last working day of the month; a '
+                                       'national holiday moves it to the day before.'})
+            year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+        return out
 
     # --- Routes ------------------------------------------------------------- #
 

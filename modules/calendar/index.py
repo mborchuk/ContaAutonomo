@@ -154,6 +154,31 @@ class CalendarModule(BaseModule):
                         end_at=e['end_at'].isoformat() if e['end_at'] else None)
         return {'data': [plain(e) for e in events]}
 
+    # --- Its own source: invoices due (core data) ----------------------------- #
+
+    def get_capabilities(self):
+        return [{'type': CAPABILITY, 'id': 'invoices.due', 'name': 'Invoices due',
+                 'action': self.invoices_due}]
+
+    def invoices_due(self, date_from, date_to, today=None):
+        """The due date of each issued invoice not paid yet: overdue in red,
+        due within a week in amber. The title names the invoice number only."""
+        today = today or date.today()
+        out = []
+        for status in ('issued', 'pending'):
+            for inv in self.core.invoice_service.get_all(status=status):
+                due = inv.due_date
+                if not due or not date_from <= due <= date_to:
+                    continue
+                level = ('danger' if due < today
+                         else 'warning' if (due - today).days <= 7 else 'info')
+                out.append({'id': f'invoice:{inv.id}', 'title': f'Invoice {inv.invoice_number} due',
+                            'start': due, 'kind': 'due', 'level': level,
+                            'url': f'/view/{inv.id}',
+                            'details': 'Overdue: not marked paid.' if due < today
+                            else 'Not marked paid yet.'})
+        return out
+
     def get_functions(self):
         from contaautonomo.core.functions import Function, Param
         return [Function(
