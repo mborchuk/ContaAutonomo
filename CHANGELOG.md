@@ -140,6 +140,17 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   reason, kept in the history.
 
 ### Changed
+- **Settings in the sidebar, Save where Settings was.** The settings tabs took
+  two rows of the page. On the Settings page the sidebar now lists the
+  sections (General, Business, Customers, Contractors, Bank Accounts,
+  Defaults, Modules, Security, then each module's tab under *Module
+  settings*) with a *Main menu* link back, and the Settings item at the bottom
+  becomes **Save settings**, which saves the section on screen (also
+  Ctrl+S / ⌘S). Sections that save item by item disable it. A section with
+  edits not yet saved is marked *unsaved*; saving another section, or leaving
+  the page, asks first. After a save the page shows the saved section again
+  instead of General. Phones and tablets keep the tab row and each form's own
+  Save button.
 - **Verifactu starts on 6 October 2028 for everyone.** Real Decreto-ley
   43/2026 (BOE-A-2026-24701) moves the Verifactu obligation of every
   taxpayer to the end of the B2B e-invoicing period for autónomos. The
