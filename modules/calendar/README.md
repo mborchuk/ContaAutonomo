@@ -1,0 +1,86 @@
+# Calendar (`calendar`)
+
+The dates of every enabled module on one page — tax deadlines, payments,
+renewals — and as an `.ics` file for Google Calendar, Apple Calendar or
+Outlook. The calendar owns no dates: each module that has them offers them.
+
+## Contents
+
+1. [Page](#page)
+2. [Time zones](#time-zones)
+3. [Adding events from a module](#adding-events-from-a-module)
+4. [Export to another calendar](#export-to-another-calendar)
+
+## Page
+
+`/calendar/` (top-level menu **Calendar**):
+
+- **Month view**, Monday first, with ← / Today / → (`?month=YYYY-MM`). Each
+  day shows up to three events and "+n more"; an event with a link opens its
+  page. On a phone the agenda below replaces the grid.
+- **This month**: the month's events in order, with their source and details.
+- **Sources**: a checkbox per module that offers events (`?source=` ids);
+  none ticked means all.
+- A source that fails is named on the page and left out; the server log has
+  the traceback.
+
+## Time zones
+
+Settings → **Calendar** holds your time zone (default `Europe/Madrid`) and up
+to five more, e.g. the zones of clients elsewhere (`America/New_York`).
+
+- The page shows a clock for each zone, with its UTC offset.
+- An all-day event (a deadline, a renewal) is a date and shows on that day.
+- An event at a time is placed on its day in your zone, shows its time in
+  your zone and, next to it, in the event's own zone and each extra zone
+  (`22:00 · New York 16:00 · Tokyo 06:00 Tue`).
+- A name that is not an IANA time zone is not saved.
+
+The zones come from the host's time zone database (`zoneinfo`); the Docker
+image installs `tzdata`.
+
+## Adding events from a module
+
+Return a `calendar_events` capability from `get_capabilities()`:
+
+```python
+def get_capabilities(self):
+    return [{'type': 'calendar_events', 'id': 'my.renewals', 'name': 'Renewals',
+             'action': self.calendar_events}]
+
+def calendar_events(self, date_from, date_to):
+    return [{'id': f'renewal:{r.id}', 'title': 'Domain renewal', 'start': r.renews_on,
+             'kind': 'renewal', 'level': 'warning', 'url': f'/my-module/{r.id}'}]
+```
+
+| Field | Rule |
+|---|---|
+| `id` | Required, stable for the same event: it becomes the iCalendar UID (`<source id>:<id>`) |
+| `title` | Required, at most 120 characters. **No amounts and no names of people**: the title goes to other calendars |
+| `start` | Required. A `date` for an all-day event; a `datetime` for an event at a time (aware, or naive with `tz`; naive without `tz` is read in the owner's zone) |
+| `end` | Optional: the last day of an all-day event over several days, or the end time of a timed one |
+| `tz` | Optional IANA zone of a naive `start`/`end`, e.g. a client's |
+| `kind` | `deadline`, `payment`, `due`, `renewal` or `other` (default) |
+| `level` | `info` (default), `warning`, `danger`: the colour of the event |
+| `url` | Optional path in the app (`/x`); anything else is dropped |
+| `details` | Optional, at most 500 characters: shown in the app and in a downloaded file |
+
+`events.clean_event` checks every event; one that does not fit is dropped and
+logged. Return only the events between `date_from` and `date_to`.
+
+Sources today: **Tax deadlines** (`es.tax_deadlines`, Fiscal Calendar): the
+last filing day of each form you file, and the VAT advance debits of a
+yearly-VAT year.
+
+The registry function `calendar.events_between(date_from, date_to)` returns
+the same events as plain values.
+
+## Export to another calendar
+
+**Download .ics** (`/calendar/export.ics?date_from=&date_to=&source=`) gives
+the events of a period (default: a month back to a year ahead; at most three
+years) of the ticked sources. Import it into Google Calendar (Settings →
+Import & export), Apple Calendar or Outlook. All-day events are dates; events
+at a time are in UTC, so each calendar shows them in its viewer's zone. A
+downloaded file does not change later. Each download is in the activity log
+(`calendar_exported`).

@@ -21,6 +21,9 @@ calendar, so deadlines ship inside the module and are updated once a year.
   are inferred from your uploaded tax-form history
 - **Reminders**: daily scheduler job (08:00) fires at T-14, T-7 and T-1 before
   a filing window closes
+- **Calendar module**: offers the last filing day of each form you file (and
+  the VAT advance debits of a yearly-VAT year) as `calendar_events`
+  (`es.tax_deadlines`), so they show on `/calendar/` and in its `.ics` file
 
 ## Deadline data
 

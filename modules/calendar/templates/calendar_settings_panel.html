@@ -1,0 +1,23 @@
+<h3>Time zones</h3>
+<p class="fine-print">The calendar shows days and times in your time zone. Add the time zones
+    of clients elsewhere: an event at a time shows in each of them too, and the calendar
+    has a clock for each. Type a city or region, e.g. <code>America/New_York</code>.</p>
+<datalist id="calendar-zone-names">
+    {% for n in names %}<option value="{{ n }}">{% endfor %}
+</datalist>
+<div class="form-group">
+    <label for="calendar_home_zone">Your time zone</label>
+    <input type="text" id="calendar_home_zone" name="calendar_home_zone" list="calendar-zone-names"
+           value="{{ zones.home }}" autocomplete="off" spellcheck="false">
+</div>
+{% for i in range(max_extra) %}
+<div class="form-group">
+    <label for="calendar_extra_zone_{{ i }}">Also show {{ i + 1 }}</label>
+    <input type="text" id="calendar_extra_zone_{{ i }}" name="calendar_extra_zone" list="calendar-zone-names"
+           value="{{ zones.extra[i] if i < zones.extra|length else '' }}" autocomplete="off" spellcheck="false"
+           placeholder="{{ 'America/New_York' if i == 0 else '' }}">
+</div>
+{% endfor %}
+<p class="fine-print">A name that is not a time zone is not saved.{% if not names %} The server
+    has no time zone list; type the exact name.{% endif %}</p>
+<input type="hidden" name="calendar_submitted" value="1">

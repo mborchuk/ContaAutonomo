@@ -6,6 +6,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Calendar module.** One month view (Calendar in the menu) of the dates
+  modules offer, with an agenda, a filter per source and a link to each
+  event's page. The Fiscal Calendar adds the last filing day of each form you
+  file and the VAT advance debits. Settings → Calendar sets your time zone
+  and up to five more (clients elsewhere): the page has a clock for each, and
+  an event at a time shows in each zone. **Download .ics** exports a period
+  for Google Calendar, Apple Calendar or Outlook. Modules add events with
+  the new `calendar_events` capability; titles carry no amounts or names.
+  The Docker image installs `tzdata`.
 - **Verifactu: the event log of a «NO VERI\*FACTU» system.** Orden
   HAC/1177/2024, artículo 9 requires a system that does not send its records
   to the AEAT to log events, chained and hashed like the billing records. The

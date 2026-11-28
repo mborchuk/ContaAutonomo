@@ -763,6 +763,25 @@ asks with `ai.complete_text`, provided by the AI Agent ([Functions](#functions))
 - No tables, no activity-log entries; rate limit 10 questions/minute.
   Details: `modules/ledger_assistant/README.md`
 
+### Calendar (`calendar`)
+
+The dates of every enabled module on one page and as an `.ics` file. Owns no
+dates: modules offer them with a `calendar_events` capability (`id`, `name`,
+`action(date_from, date_to)` → events; contract in `modules/calendar/events.py`
+and `modules/calendar/README.md`).
+
+- Routes: `/calendar/` (month view and agenda, `?month=YYYY-MM`, `?source=`),
+  `/calendar/export.ics?date_from=&date_to=&source=` (default a month back to a
+  year ahead, at most three years; activity log `calendar_exported`)
+- Events: `id`, `title` (no amounts or names of people), `start` (a date, or a
+  datetime with `tz`), `end`, `kind`, `level`, `url` (an app path only),
+  `details`; `clean_event` drops what does not fit
+- Time zones: Settings → Calendar, the owner's zone (default `Europe/Madrid`)
+  and up to five more (`calendar_config` key `zones`); a timed event shows in
+  each, and the page has a clock per zone. In the `.ics`, timed events are UTC
+- Function: `calendar.events_between(date_from, date_to)`
+- Sources: Fiscal Calendar (`es.tax_deadlines`)
+
 ### Fiscal Calendar (`fiscal_calendar`)
 
 Spanish AEAT filing deadlines as local, versioned data — no external API.
@@ -780,6 +799,9 @@ Spanish AEAT filing deadlines as local, versioned data — no external API.
   Reminders at T-14/T-7/T-1 before a window closes are messages too, at level
   `info`/`warning`/`danger` (key `reminder:<form>:<year>:<quarter|annual>:<days>`).
   An annual entry's key uses its period (`annual`, or `advance1`..`advance3`).
+- Calendar: a `calendar_events` capability (`es.tax_deadlines`, "Tax
+  deadlines") gives the Calendar module the last filing day of each selected
+  form and the VAT advance debits of a yearly-VAT year
 - Filing plans: the `filing_plan` capability of another module changes a
   year's deadlines (`calendar_data.apply_plan`). Spanish Tax Forms replaces
   the quarterly 303 with the yearly VAT return's three advance debits and
@@ -1373,6 +1395,7 @@ Functions today:
 | `pdf.sign_invoice` | `pdf_signature` | `invoice_id`; signs the stored PDF with the signatures chosen on the invoice form, `{signed, requested}`. The core calls it after generating an invoice PDF; the document form shows the signing hint when it exists |
 | `pdf.signing_certificate` | `pdf_signature` | `{pfx, password}` of the configured certificate, or None. E-invoice (Facturae XAdES) calls it |
 | `pdf.extract_signatures` | `pdf_verify` | `pdf_bytes`; the embedded signatures, `[]` when none. PDF Signature's invoice badge calls it |
+| `calendar.events_between` | `calendar` | `date_from`, `date_to` → `{data: [event]}`: the events every source offers for the period |
 | `calendar.upcoming_deadlines` | `fiscal_calendar` | `limit?`, `today?`; open and upcoming windows of the forms the user files. The dashboard calls it |
 | `calendar.deadline_for` | `fiscal_calendar` | `form`, `year`, `quarter?`; one filing window or None. Tax Provision and Modelo 347 call it |
 | `calendar.deadlines_for_year`, `calendar.selected_forms` | `fiscal_calendar` | Every window of a year; the forms the user files. Tax obligations call them |
@@ -1493,7 +1516,7 @@ for signer in signers:
     signed_pdf = signer['action'](pdf_bytes)
 ```
 
-Standard capability types: `pdf_sign`, `pdf_verify`, `file_badge`, `file_badge_script`, `document_view_panel`, `ocr`, `email_send`, `year_table` (a yearly tax table for Tax Data), `filing_plan` (changes to a year's filing deadlines for the Fiscal Calendar). Modules can define any custom types.
+Standard capability types: `pdf_sign`, `pdf_verify`, `file_badge`, `file_badge_script`, `document_view_panel`, `ocr`, `email_send`, `year_table` (a yearly tax table for Tax Data), `filing_plan` (changes to a year's filing deadlines for the Fiscal Calendar), `calendar_events` (dated events for the Calendar module). Modules can define any custom types.
 
 See [modules/README.md](../modules/README.md) for the full development guide with examples.
 
