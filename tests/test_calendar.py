@@ -145,6 +145,7 @@ def test_the_page_shows_the_month_and_filters_sources(calendar, owner, monkeypat
                       {'id': '1', 'title': 'Beta renewal', 'start': date(2026, 5, 9)}]))
     html = owner.get('/calendar/?month=2026-05').get_data(as_text=True)
     assert 'May 2026' in html and 'Alpha due' in html and 'Beta renewal' in html
+    assert '/settings#mod_calendar' in html          # the Settings section of the module
     assert 'href="/expenses/"' in html and 'cal-danger' in html
     assert 'month=2026-04' in html and 'month=2026-06' in html
     html = owner.get('/calendar/?month=2026-05&source=b').get_data(as_text=True)
