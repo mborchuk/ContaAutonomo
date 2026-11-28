@@ -50,3 +50,7 @@ administrator to act against their own installation.
 - Keep the `instance/` directory (database and auth config) and backups out of
   any publicly reachable location.
 - Rotate the API token if it may have been exposed.
+- The Calendar subscription link (`/calendar/feed/<token>.ics`) is read
+  without logging in, like the REST API with its token: the token in the link
+  is the key. Make a new link (or turn it
+  off) on the Calendar page if it may have been exposed.

@@ -10,6 +10,7 @@ Outlook. The calendar owns no dates: each module that has them offers them.
 2. [Time zones](#time-zones)
 3. [Adding events from a module](#adding-events-from-a-module)
 4. [Export to another calendar](#export-to-another-calendar)
+5. [Subscription link](#subscription-link)
 
 ## Page
 
@@ -90,3 +91,27 @@ Import & export), Apple Calendar or Outlook. All-day events are dates; events
 at a time are in UTC, so each calendar shows them in its viewer's zone. A
 downloaded file does not change later. Each download is in the activity log
 (`calendar_exported`).
+
+## Subscription link
+
+A link Google Calendar, Apple Calendar or Outlook subscribe to, so the dates
+stay up to date there (Calendar page → *Subscribe from another calendar*).
+
+- **Make a subscription link** (`POST /calendar/feed/new`) creates a random
+  token (`secrets.token_urlsafe(32)`) and shows the link **once**, with how to
+  add it to each calendar. The app keeps only its SHA-256
+  (`calendar_config` key `feed`), so the link cannot be shown again: make a new
+  one, and the old one stops working.
+- The link holds the sources ticked on the page, a month back to a year
+  ahead, **titles and dates only** unless *Include the details* was ticked.
+- `GET /calendar/feed/<token>.ics` needs no login: the token is the key. It is
+  compared in constant time, answers a plain 404 for any other token, is
+  limited to 30 requests a minute per address, and is sent `Cache-Control:
+  private, max-age=900`, `X-Robots-Tag: noindex`, `Referrer-Policy:
+  no-referrer`. The page shows when a calendar last read it (written at most
+  once an hour).
+- **Turn the link off** (`POST /calendar/feed/off`). Making, renewing and
+  turning off are in the activity log (`calendar_feed_created`,
+  `calendar_feed_revoked`, category `auth`).
+- Google reads the link from its own servers: the app must be reachable over
+  the internet with HTTPS. Calendars read it every few hours.

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Calendar subscription link{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Your calendar subscription link</h1>
+    <div class="page-actions">
+        <a href="{{ url_for('calendar.calendar_index') }}#subscribe" class="btn btn-secondary">← Calendar</a>
+    </div>
+</div>
+
+<div class="note note-warning" role="note">
+    <strong>Copy it now: it is shown only this once.</strong> Anyone with this link can read
+    your calendar{% if details %}, details included{% else %} (titles and dates){% endif %}.
+    Keep it private. Lost it? Make a new one on the Calendar page; this one then stops working.
+</div>
+
+<div class="form-group">
+    <label for="feed-link">Link</label>
+    <input type="text" id="feed-link" value="{{ link }}" readonly onclick="this.select()" spellcheck="false">
+</div>
+<button type="button" class="btn btn-primary" onclick="navigator.clipboard.writeText(document.getElementById('feed-link').value).then(function () { this.textContent = 'Copied'; }.bind(this))">Copy link</button>
+
+<h3>Add it to your calendar</h3>
+<ul>
+    <li><strong>Google Calendar</strong> (on a computer): Other calendars → + → <em>From URL</em>, paste the link.</li>
+    <li><strong>Apple Calendar</strong>: File → <em>New Calendar Subscription</em>; on an iPhone: Settings → Calendar → Accounts → Add Subscribed Calendar.</li>
+    <li><strong>Outlook</strong>: Add calendar → <em>Subscribe from web</em>.</li>
+</ul>
+<p class="fine-print">The other calendar must reach this app over the internet with HTTPS; a link
+    to an address only your home network knows does not work from Google. Calendars read the
+    link every few hours, so a new date can take that long to appear there.</p>
+{% endblock %}

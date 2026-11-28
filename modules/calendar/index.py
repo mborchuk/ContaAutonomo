@@ -4,14 +4,23 @@ The calendar owns no dates. Each module that has them offers a
 `calendar_events` capability (contract in events.py); the calendar collects
 them for the period shown, checks each event, and draws a month view and an
 agenda. Settings → Calendar holds the owner's time zone and up to five more
-(clients elsewhere): a timed event shows in each, with a clock per zone. The same events download as an .ics file that Google Calendar,
+(clients elsewhere): a timed event shows in each, with a clock per zone.
+
+A private subscription link lets Google Calendar, Apple Calendar or Outlook
+read the events themselves. The link carries a random token that is shown
+once and stored only as its SHA-256; it reads titles and dates only unless
+the owner allows the details, and can be renewed or turned off. The same events download as an .ics file that Google Calendar,
 Apple Calendar or Outlook import. A source that fails is named on the page
 and left out; the others still show.
 """
+import hashlib
+import hmac
 import json
+import re
+import secrets
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Blueprint, Response, render_template, request
+from flask import Blueprint, Response, redirect, render_template, request, url_for
 
 from contaautonomo.core.module_manager import BaseModule
 
@@ -20,6 +29,14 @@ from . import events as ev
 CAPABILITY = 'calendar_events'
 EXPORT_BACK_DAYS = 30
 EXPORT_AHEAD_DAYS = 365
+FEED_LIMIT = '30/minute'            # per address; calendars read every few hours
+FEED_CACHE_SECONDS = 900
+FEED_READ_EVERY = timedelta(hours=1)  # how often "last read" is written
+_TOKEN = re.compile(r'^[A-Za-z0-9_-]{32,64}$')
+
+
+def _digest(token):
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 
 class CalendarModule(BaseModule):
@@ -109,6 +126,67 @@ class CalendarModule(BaseModule):
         self._db.session.commit()
         self.log('calendar_zones_saved', f"{data['home']}; also {', '.join(data['extra']) or '—'}",
                  category='settings')
+
+    # --- Subscription link -------------------------------------------------- #
+
+    def _get(self, key):
+        row = self.Config.query.filter_by(key=key).first()
+        try:
+            return json.loads(row.value) if row and row.value else None
+        except ValueError:  # pragma: no cover - defensive
+            return None
+
+    def _put(self, key, value):
+        row = self.Config.query.filter_by(key=key).first()
+        if value is None:
+            if row:
+                self._db.session.delete(row)
+        else:
+            if not row:
+                row = self.Config(key=key)
+                self._db.session.add(row)
+            row.value = json.dumps(value)
+        self._db.session.commit()
+
+    def feed(self):
+        """{'created', 'details', 'sources', 'last_read'} or None when off.
+        The token itself is never stored."""
+        data = self._get('feed')
+        return data if isinstance(data, dict) and data.get('hash') else None
+
+    def new_feed(self, details, sources):
+        """A new token (any earlier link stops working); returns the token,
+        which the caller shows once."""
+        token = secrets.token_urlsafe(32)
+        self._put('feed', {'hash': _digest(token), 'created': date.today().isoformat(),
+                           'details': bool(details), 'sources': sorted(sources) or None,
+                           'last_read': None})
+        self.log('calendar_feed_created', 'A new subscription link; any earlier one stops '
+                 'working' + (' (with details)' if details else ''), category='auth',
+                 level='warning')
+        return token
+
+    def end_feed(self):
+        if self.feed():
+            self._put('feed', None)
+            self.log('calendar_feed_revoked', 'The subscription link was turned off',
+                     category='auth')
+
+    def feed_for(self, token):
+        """The feed settings when `token` is the current one, else None
+        (compared in constant time)."""
+        feed = self.feed()
+        if not feed or not isinstance(token, str) or not _TOKEN.match(token):
+            return None
+        return feed if hmac.compare_digest(_digest(token), feed['hash']) else None
+
+    def _mark_read(self, feed):
+        now = datetime.now(timezone.utc)
+        last = feed.get('last_read')
+        if last and now - datetime.fromisoformat(last) < FEED_READ_EVERY:
+            return
+        feed['last_read'] = now.replace(microsecond=0).isoformat()
+        self._put('feed', feed)
 
     # --- Collecting events ------------------------------------------------- #
 
@@ -242,7 +320,8 @@ class CalendarModule(BaseModule):
                 prev='%04d-%02d' % ev.shift_month(year, month, -1),
                 next='%04d-%02d' % ev.shift_month(year, month, 1),
                 export_from=today - timedelta(days=EXPORT_BACK_DAYS),
-                export_to=today + timedelta(days=EXPORT_AHEAD_DAYS))
+                export_to=today + timedelta(days=EXPORT_AHEAD_DAYS),
+                feed=module.feed())
 
         @bp.route('/export.ics')
         @login_required
@@ -271,5 +350,50 @@ class CalendarModule(BaseModule):
                             headers={'Content-Disposition':
                                      f'attachment; filename=contaautonomo_{first:%Y%m%d}_'
                                      f'{last:%Y%m%d}.ics'})
+
+        @bp.route('/feed/new', methods=['POST'])
+        @login_required
+        def calendar_feed_new():
+            """Make (or renew) the subscription link and show it once."""
+            sources = module.sources()
+            ids = {s['id'] for s in sources}
+            chosen = [s for s in request.form.getlist('source') if s in ids]
+            token = module.new_feed(request.form.get('details') == '1', chosen)
+            link = url_for('calendar.calendar_feed', token=token, _external=True)
+            response = Response(render_template('calendar_feed_created.html', link=link,
+                                                details=request.form.get('details') == '1'))
+            response.headers['Cache-Control'] = 'no-store'
+            return response
+
+        @bp.route('/feed/off', methods=['POST'])
+        @login_required
+        def calendar_feed_off():
+            module.end_feed()
+            return redirect(url_for('calendar.calendar_index') + '#subscribe')
+
+        def _feed(token):
+            """The events a calendar reads through the subscription link: no
+            login (the token is the key), titles and dates unless the owner
+            allowed the details. Unknown tokens get 404."""
+            feed = module.feed_for(token)
+            if feed is None:   # a plain 404: the app's handler would redirect to a login
+                return Response('Not found', status=404, mimetype='text/plain')
+            today = date.today()
+            first = today - timedelta(days=EXPORT_BACK_DAYS)
+            last = today + timedelta(days=EXPORT_AHEAD_DAYS)
+            events, _failed = module.collect(first, last, only=set(feed.get('sources') or []))
+            body = ev.to_ics(events, 'ContaAutonomo', base_url=request.url_root,
+                             with_details=bool(feed.get('details')),
+                             home_zone=module.zones()['home'])
+            module._mark_read(feed)
+            response = Response(body, mimetype='text/calendar')
+            response.headers['Cache-Control'] = f'private, max-age={FEED_CACHE_SECONDS}'
+            response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+            response.headers['Referrer-Policy'] = 'no-referrer'
+            return response
+
+        from contaautonomo.app import limiter
+        feed_view = limiter.limit(FEED_LIMIT)(_feed) if limiter else _feed
+        bp.add_url_rule('/feed/<token>.ics', 'calendar_feed', feed_view)
 
         app.register_blueprint(bp)
