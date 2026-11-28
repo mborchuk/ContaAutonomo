@@ -1177,6 +1177,21 @@ the order in which they first appear. Bundled modules use these groups:
 | Taxes | Tax Forms (10), Obligations (20), Tax Drafts (30), IRPF Estimator (40), RETA Advisor (50), Fiscal Calendar (60) |
 | System | Messages, Logs, Scheduled Tasks (core); Bank Import |
 
+**The Settings page has its own sidebar.** There the main menu is replaced by the settings
+sections (General, Business, Customers, Contractors, Bank Accounts, Defaults, Modules,
+Security), then every module tab from `settings_tab` (a dict `{'id', 'label'}`) under
+*Module settings*, with a *Main menu* link back. The Settings item in the sidebar footer
+becomes **Save settings**: it submits the form of the section on screen (Ctrl+S / ⌘S does
+the same), so a module tab saves through it without a button of its own; sections that
+save item by item (Customers, Banks, Modules, …) disable it. A section with edits not yet
+saved is marked *unsaved*, and saving another section first asks before those edits are
+lost. After a save the page returns to the saved section (`#<tab>`, or `#mod_<tab>` for a
+module tab). On phones and tablets the page keeps its tab row and each form's own Save
+button, because the sidebar is a drawer there.
+
+A core template replaces the sidebar the same way: `base.html` has the blocks
+`sidebar_nav` (the navigation) and `sidebar_primary_action` (the first footer item).
+
 ### Top Bar Widgets
 
 The top bar above every page is reserved for module widgets such as a search box or a
