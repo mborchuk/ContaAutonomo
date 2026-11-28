@@ -114,7 +114,7 @@ sequenceDiagram
 | `POST` | `/api/v1/invoices/{id}/issue` | Issue a draft: sequential number + fiscal snapshot (not a draft → `409`) |
 | `POST` | `/api/v1/invoices/{id}/mark-paid` | Mark an issued (or legacy `pending`) invoice paid (otherwise `409`) |
 | `GET` | `/api/v1/invoices/{id}/pdf` | Download PDF bytes |
-| `GET` | `/api/v1/customers` | List customers |
+| `GET` | `/api/v1/customers` | List customers (with `timezone`, an IANA name or `null`) |
 | `GET` | `/api/v1/expenses` | List expenses (`date_from`, `date_to`, `category`, `page`, `per_page`; only if `expenses` enabled) |
 | `GET` | `/api/v1/dashboard/summary` | Money summary + tax totals |
 | `GET` | `/api/v1/rates` | Exchange rate (`from`, `to`: three-letter currency codes, else 400; `date`) |

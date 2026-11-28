@@ -27,6 +27,7 @@
 <h2 class="cal-month">{{ month_name }}</h2>
 <p class="cal-clocks fine-print" aria-label="Time now">
     {% for label, t, offset in clocks %}<span class="cal-clock"><strong>{{ label }}</strong> {{ t }} <span class="muted">{{ offset }}</span></span>{% endfor %}
+    {% for label, t, offset, names in customer_clocks %}<span class="cal-clock cal-customer-clock" title="Customers: {{ names | join(', ') }}">👤 <strong>{{ label }}</strong> {{ t }} <span class="muted">{{ offset }}</span></span>{% endfor %}
     <a href="{{ url_for('settings') }}#calendar">Time zones</a>
 </p>
 

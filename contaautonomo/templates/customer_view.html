@@ -11,6 +11,7 @@
     <p><strong>City:</strong> {{ customer.city or 'N/A' }}</p>
     <p><strong>Postal Code:</strong> {{ customer.postal_code or 'N/A' }}</p>
     <p><strong>Country:</strong> {{ customer.country or 'N/A' }}</p>
+    <p><strong>Time zone:</strong> {% if customer.timezone %}{{ customer.timezone }}{% if local_time %} — now {{ local_time[0] }} ({{ local_time[1] }}){% endif %}{% else %}N/A{% endif %}</p>
     <p><strong>Email:</strong> {{ customer.email or 'N/A' }}</p>
     <p><strong>Phone:</strong> {{ customer.phone or 'N/A' }}</p>
     <p><strong>Tax Type:</strong>

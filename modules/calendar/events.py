@@ -16,6 +16,8 @@ Each event is a dict:
              or the end time of a timed one
     tz       optional IANA time zone of a naive start/end, e.g. a client's
              'America/New_York'
+    customer_id  optional: the customer the event is about. A naive time
+             without `tz` is read in that customer's time zone when it has one
     kind     'deadline', 'payment', 'due', 'renewal' or 'other' (default)
     level    'info' (default), 'warning' or 'danger'
     url      optional path in the app ('/fiscal-calendar/')
@@ -25,7 +27,8 @@ Each event is a dict:
 returns reaches a page or a file without it.
 """
 from datetime import date, datetime, timedelta, timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
+
+from contaautonomo.utils.timezones import city, zone, zone_names  # noqa: F401 (re-exported)
 
 KINDS = ('deadline', 'payment', 'due', 'renewal', 'other')
 LEVELS = ('info', 'warning', 'danger')
@@ -35,29 +38,6 @@ MAX_SPAN_DAYS = 366
 PRODID = '-//ContaAutonomo//Calendar//EN'
 DEFAULT_ZONE = 'Europe/Madrid'
 MAX_EXTRA_ZONES = 5
-
-
-def zone(name):
-    """The ZoneInfo for an IANA name, or None when it is not one."""
-    if not isinstance(name, str) or not name or name.startswith(('/', '.')) or '..' in name:
-        return None
-    try:
-        return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError):
-        return None
-
-
-def zone_names():
-    """Every IANA zone name the host knows, sorted (empty without tzdata)."""
-    try:
-        return sorted(n for n in available_timezones() if '/' in n and not n.startswith('Etc/'))
-    except Exception:   # no time zone database on the host
-        return []
-
-
-def city(name):
-    """'America/New_York' -> 'New York'."""
-    return name.rsplit('/', 1)[-1].replace('_', ' ')
 
 
 def _day(value):
@@ -127,7 +107,10 @@ def clean_event(raw, source_id, source_name, home=None):
             'title': title, 'start': start, 'end': end, 'kind': kind, 'level': level,
             'url': _url(raw.get('url')), 'details': _text(raw.get('details'), MAX_DETAILS),
             'start_at': start_at, 'end_at': end_at,
-            'zone': raw.get('tz') if own_zone else None}
+            'zone': raw.get('tz') if own_zone else None,
+            'zone_label': _text(raw.get('zone_label'), 60) if own_zone else '',
+            'customer_id': raw.get('customer_id') if isinstance(raw.get('customer_id'), int)
+            else None}
 
 
 def times(event, home, extra=()):
@@ -144,7 +127,9 @@ def times(event, home, extra=()):
             continue
         seen.add(name)
         moment = event['start_at'].astimezone(tz)
-        label = 'You' if index == 0 else city(name)
+        label = ('You' if index == 0 else
+                 (event.get('zone_label') or city(name)) if name == event.get('zone')
+                 else city(name))
         day = '' if moment.date() == event['start_at'].astimezone(home).date() \
             else moment.strftime(' %a')
         out.append((label, moment.strftime('%H:%M') + day))

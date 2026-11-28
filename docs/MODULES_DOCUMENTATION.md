@@ -47,7 +47,7 @@ templates are in the package (`contaautonomo/templates/`, `static/`,
 
 | Model | Table | Description |
 |-------|-------|-------------|
-| `Customer` | `customer` | Client information (name, VAT number, structured address, `tax_type`) |
+| `Customer` | `customer` | Client information (name, VAT number, structured address, `tax_type`, `timezone`) |
 | `Invoice` | `invoice` | Invoice records, including lifecycle fields (`series`, `sequence_number`, `issued_at`, rectificative linkage) and the fiscal snapshot (`snap_vat_rate`, `snap_vat_amount`, `snap_taxable_base`, `snap_customer`) |
 | `InvoiceItem` | `invoice_item` | Line items for invoices; optional per-line `vat_rate` (defaults to the header rate at issue) |
 | `Bank` | `bank` | Bank account details |
@@ -778,7 +778,12 @@ and `modules/calendar/README.md`).
   `details`; `clean_event` drops what does not fit
 - Time zones: Settings → Calendar, the owner's zone (default `Europe/Madrid`)
   and up to five more (`calendar_config` key `zones`); a timed event shows in
-  each, and the page has a clock per zone. In the `.ics`, timed events are UTC
+  each, and the page has a clock per zone. In the `.ics`, timed events are UTC.
+  Each customer may have a time zone (core `customer.timezone`, from
+  `ledger.list_customers`): a clock per customer zone whose time differs from
+  the owner's (at most 8, can be switched off), and an event with
+  `customer_id` and a naive time without `tz` is read in that customer's zone
+  and shows their local time
 - Function: `calendar.events_between(date_from, date_to)`
 - Subscription link: `POST /calendar/feed/new` shows a link with a random token
   once (only its SHA-256 is stored, `calendar_config` key `feed`); `GET
@@ -1381,7 +1386,7 @@ Functions today:
 | Function | Provided by | Notes |
 |---|---|---|
 | `ledger.list_invoices` | core | Filters `date_from`, `date_to`, `client`, `status`; paged. `GET /api/v1/invoices` calls it |
-| `ledger.list_customers` | core | `GET /api/v1/customers` calls it |
+| `ledger.list_customers` | core | Each customer with `timezone` (IANA name or `None`). `GET /api/v1/customers` calls it |
 | `messages.post` | core | `source`, `text`, `level?`, `image?`, `key?` → `{id, created}`; shows a message in the bell and on the Messages page (*Message Center*). Not read-only |
 | `messages.unread_count` | core | Number of unread messages |
 | `log.write` | core | `source`, `action`, `details?`, `category?`, `level?` → `None`; an entry in the activity log (System → Logs) through the logger chosen in Settings; `warning` and `error` also in the server log, action only (*Activity Logging*). Not read-only |
