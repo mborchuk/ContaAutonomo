@@ -3,8 +3,74 @@
 
 {% block title %}Settings - Invoice Manager{% endblock %}
 
+{% block sidebar_nav %}
+{# Sections of this page. Each tab with one form saves through the sidebar
+   button; the other sections save item by item. #}
+{% set settings_sections = [
+    ('general', 'General', '⚙️'),
+    ('business', 'Business', '🏢'),
+    ('customers', 'Customers', '👥'),
+    ('contractors', 'Contractors', '🧰'),
+    ('banks', 'Bank Accounts', '🏦'),
+    ('defaults', 'Defaults', '📝'),
+    ('modules', 'Modules', '🧩'),
+    ('security', 'Security', '🔒'),
+] %}
+
+<nav class="sidebar-nav settings-nav" aria-label="Settings sections">
+    <ul class="side-list">
+        <li>
+            <a href="{{ url_for('dashboard') }}" class="side-link side-back">
+                <span class="side-icon" aria-hidden="true">←</span><span class="side-label">Main menu</span>
+            </a>
+        </li>
+    </ul>
+    <p class="side-heading">Settings</p>
+    <ul class="side-list">
+        {% for tab_id, label, icon in settings_sections %}
+        <li>
+            <a href="#{{ tab_id }}" class="side-link" data-tab-link="{{ tab_id }}"
+               {% if loop.first %}aria-current="true"{% endif %}>
+                <span class="side-icon" aria-hidden="true">{{ icon }}</span><span class="side-label">{{ label }}</span>
+                <span class="side-badge" data-unsaved hidden>unsaved</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% set module_tabs = (module_settings_panels or [])|rejectattr('tab', 'in', ['general', 'security'])|list %}
+    {% if module_tabs %}
+    <p class="side-heading">Module settings</p>
+    <ul class="side-sublist settings-module-list">
+        {% for panel in module_tabs %}
+        <li>
+            <a href="#mod_{{ panel.tab }}" class="side-sublink" data-tab-link="mod_{{ panel.tab }}">
+                {{- panel.tab_label|default(panel.tab) -}}
+                <span class="side-badge" data-unsaved hidden>unsaved</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</nav>
+{% endblock %}
+
+{% block sidebar_primary_action %}
+<button type="submit" form="settings-form-general" id="settings-save"
+        class="side-link side-link-primary" title="Save this section (Ctrl+S / ⌘S)">
+    <span class="side-icon" aria-hidden="true">💾</span><span class="side-label">Save settings</span>
+</button>
+<p class="side-hint" id="settings-save-hint" hidden>This section saves each item on its own.</p>
+{% endblock %}
+
 {% block content %}
 <style>
+    /* Wide screens: sections and Save live in the sidebar. Narrow screens
+       (sidebar is a drawer): the tab row and each form's own Save stay. */
+    @media (min-width: 901px) {
+        .settings-tabs, .settings-inline-save { display: none !important; }
+    }
+    .settings-module-list { margin-left: var(--space-3); }
+    .side-sublink { display: flex; align-items: center; justify-content: space-between; }
     .tabs {
         display: flex;
         /* Core tabs plus one per module settings tab: wrap instead of
@@ -111,7 +177,7 @@
 
 <h1>Settings</h1>
 
-<div class="tabs" role="tablist" aria-label="Settings sections">
+<div class="tabs settings-tabs" role="tablist" aria-label="Settings sections">
     <button type="button" class="tab active" data-tab="general" role="tab" aria-selected="true" aria-controls="general" onclick="showTab('general', this)">General Settings</button>
     <button type="button" class="tab" data-tab="business" role="tab" aria-selected="false" aria-controls="business" onclick="showTab('business', this)">Business Information</button>
     <button type="button" class="tab" data-tab="customers" role="tab" aria-selected="false" aria-controls="customers" onclick="showTab('customers', this)">Customers</button>
@@ -134,7 +200,7 @@
     <h2>General Settings</h2>
     <p style="margin-bottom: 20px;">Configure general application settings including base currency and tracked currencies.</p>
 
-    <form method="POST">
+    <form method="POST" id="settings-form-general" data-settings-form>
         <input type="hidden" name="_settings_tab" value="general">
 
         <div class="form-group">
@@ -317,14 +383,14 @@
             <small style="display: block; margin-top: 4px; color: var(--color-text-muted);">0 = keep forever.</small>
         </div>
 
-        <button type="submit" class="btn btn-primary">Save General Settings</button>
+        <button type="submit" class="btn btn-primary settings-inline-save">Save General Settings</button>
     </form>
 </div>
 
 <!-- Business Information Tab -->
 <div id="business" class="tab-content">
     <h2>Business & Personal Information</h2>
-    <form method="POST">
+    <form method="POST" id="settings-form-business" data-settings-form>
         <input type="hidden" name="_settings_tab" value="business">
         <div class="form-row">
             <div class="form-group">
@@ -403,7 +469,7 @@
         <input type="hidden" name="social_security_monthly" value="{{ settings.social_security_monthly if settings and settings.social_security_monthly else '0' }}">
         <input type="hidden" name="payment_methods" value="{{ (settings.payment_methods or 'Bank Transfer,PayPal,Credit Card,Cash,Crypto') if settings else 'Bank Transfer,PayPal,Credit Card,Cash,Crypto' }}">
 
-        <button type="submit" class="btn btn-primary">Save Business Information</button>
+        <button type="submit" class="btn btn-primary settings-inline-save">Save Business Information</button>
     </form>
 </div>
 
@@ -566,7 +632,7 @@
     <h2>Default Invoice Settings</h2>
     <p style="margin-bottom: 20px;">Set default values that will be pre-filled when creating new invoices.</p>
 
-    <form method="POST">
+    <form method="POST" id="settings-form-defaults" data-settings-form>
         <input type="hidden" name="_settings_tab" value="defaults">
 
         <div class="form-group">
@@ -605,7 +671,7 @@
                       placeholder="e.g., Thank you for your business">{{ (settings.default_notes or '') if settings else '' }}</textarea>
         </div>
 
-        <button type="submit" class="btn btn-primary">Save Default Settings</button>
+        <button type="submit" class="btn btn-primary settings-inline-save">Save Default Settings</button>
     </form>
 </div>
 
@@ -694,12 +760,12 @@
 {% for panel in module_settings_panels %}
 {% if panel.tab not in ('general', 'security') %}
 <div id="mod_{{ panel.tab }}" class="tab-content">
-    <form method="POST">
+    <form method="POST" id="settings-form-mod_{{ panel.tab }}" data-settings-form>
         <input type="hidden" name="_settings_tab" value="{{ panel.tab }}">
 
         {{ panel.html|safe }}
 
-        <button type="submit" class="btn btn-primary" style="margin-top: 20px;">Save Settings</button>
+        <button type="submit" class="btn btn-primary settings-inline-save" style="margin-top: 20px;">Save Settings</button>
     </form>
 </div>
 {% endif %}
@@ -866,41 +932,116 @@ function updateBaseCurrencyOptions() {
     });
 }
 
-function showTab(tabName, trigger) {
-    // Hide all tab contents
-    const contents = document.querySelectorAll('.tab-content');
-    contents.forEach(content => content.classList.remove('active'));
-
-    // Remove active class from all tabs
-    const tabs = document.querySelectorAll('.tab');
-    tabs.forEach(tab => {
-        tab.classList.remove('active');
-        tab.setAttribute('aria-selected', 'false');
-    });
-
-    // Show selected tab content
+function showTab(tabName) {
+    // Only a settings section, never another element that happens to have the id.
     const panel = document.getElementById(tabName);
-    if (!panel) return;
+    if (!panel || !panel.classList.contains('tab-content')) return;
+
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     panel.classList.add('active');
 
-    // Add active class to clicked tab
-    const activeTab = trigger || document.querySelector('.tab[data-tab="' + tabName + '"]');
-    if (activeTab) {
-        activeTab.classList.add('active');
-        activeTab.setAttribute('aria-selected', 'true');
-        activeTab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
+    document.querySelectorAll('.tab').forEach(tab => {
+        const on = tab.dataset.tab === tabName;
+        tab.classList.toggle('active', on);
+        tab.setAttribute('aria-selected', String(on));
+        if (on) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    document.querySelectorAll('[data-tab-link]').forEach(link => {
+        if (link.dataset.tabLink === tabName) link.setAttribute('aria-current', 'true');
+        else link.removeAttribute('aria-current');
+    });
+    syncSaveButton();
 
     // Update URL hash without scrolling
     history.replaceState(null, null, '#' + tabName);
 }
 
+// --- Save from the sidebar: the button submits the visible section's form ---
+const dirtyForms = new Set();
+let submitting = false;
+
+function activeForm() {
+    const panel = document.querySelector('.tab-content.active');
+    return panel ? panel.querySelector('form[data-settings-form]') : null;
+}
+
+function sectionLabel(form) {
+    const panel = form.closest('.tab-content');
+    const link = panel && document.querySelector('[data-tab-link="' + panel.id + '"]');
+    const label = link && (link.querySelector('.side-label') || link);
+    return label ? label.firstChild.textContent.trim() : form.id;
+}
+
+function syncSaveButton() {
+    const btn = document.getElementById('settings-save');
+    if (!btn) return;
+    const hint = document.getElementById('settings-save-hint');
+    const form = activeForm();
+    if (form) {
+        btn.setAttribute('form', form.id);
+        btn.disabled = false;
+    } else {
+        btn.removeAttribute('form');
+        btn.disabled = true;
+    }
+    if (hint) hint.hidden = !!form;
+    btn.classList.toggle('has-changes', !!form && dirtyForms.has(form.id));
+}
+
+function markUnsaved(form, on) {
+    if (on) dirtyForms.add(form.id); else dirtyForms.delete(form.id);
+    const panel = form.closest('.tab-content');
+    document.querySelectorAll('[data-tab-link="' + panel.id + '"] [data-unsaved]')
+        .forEach(badge => { badge.hidden = !on; });
+    syncSaveButton();
+}
+
+document.querySelectorAll('form[data-settings-form]').forEach(form => {
+    const onEdit = e => { if (e.isTrusted) markUnsaved(form, true); };  // ignore script-made events
+    form.addEventListener('input', onEdit);
+    form.addEventListener('change', onEdit);
+    form.addEventListener('submit', e => {
+        // Each section saves its own form: say which other edits would be lost.
+        const others = [...dirtyForms].filter(id => id !== form.id)
+            .map(id => sectionLabel(document.getElementById(id)));
+        if (others.length && !confirm('Unsaved changes in ' + others.join(', ') +
+                ' will be lost. Save this section anyway?')) {
+            e.preventDefault();
+            return;
+        }
+        submitting = true;
+    });
+});
+
+window.addEventListener('beforeunload', e => {
+    if (dirtyForms.size && !submitting) { e.preventDefault(); e.returnValue = ''; }
+});
+
+// Ctrl+S / Cmd+S saves the visible section.
+document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        const form = activeForm();
+        if (!form) return;
+        e.preventDefault();
+        if (form.requestSubmit) form.requestSubmit(); else form.submit();
+    }
+});
+
+// Sidebar section links switch sections in place.
+document.querySelectorAll('[data-tab-link]').forEach(link => {
+    link.addEventListener('click', e => {
+        e.preventDefault();
+        showTab(link.dataset.tabLink);
+    });
+});
+
 // On page load, check for hash in URL and show that tab
 window.addEventListener('DOMContentLoaded', function() {
     var hash = window.location.hash.substring(1);
-    if (hash && document.getElementById(hash)) {
+    if (hash) {
         showTab(hash);
     }
+    syncSaveButton();
     // Populate base currency dropdown from tracked currencies
     if (document.getElementById('tracked_currencies')) {
         updateBaseCurrencyOptions();
