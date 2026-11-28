@@ -4,12 +4,27 @@ Routes register on the core app under their own endpoint names
 (`url_for('dashboard')`, …). They import from `contaautonomo.web`, never from
 `contaautonomo.app`, and read `state.module_manager` when a request runs."""
 
+import re
+
 from flask import (flash, redirect, render_template, request, url_for)
 
 from contaautonomo import state
 from contaautonomo.web import (app, db, log_activity, _apply_log_settings, _apply_currency_provider)
 from contaautonomo.security.login import login_required
 from contaautonomo.models import (Bank, Contractor, Customer, Invoice, Settings)
+
+
+def _section_anchor(active_tab):
+    """Page section to return to after a save: the tab that was submitted.
+
+    Core tabs keep their id; a module tab's section is ``mod_<tab>``. An
+    unknown or malformed value returns to the top of the page.
+    """
+    if active_tab in ('general', 'business', 'defaults'):
+        return active_tab
+    if active_tab and re.fullmatch(r'[A-Za-z0-9_-]{1,64}', active_tab):
+        return 'mod_' + active_tab
+    return None
 
 
 @app.route('/settings', methods=['GET', 'POST'])
@@ -104,7 +119,7 @@ def settings():
         if state.module_manager and 'currency_provider' in request.form:
             _apply_currency_provider(app_settings, state.module_manager)
         log_activity('settings_updated', 'settings')
-        return redirect(url_for('settings'))
+        return redirect(url_for('settings', _anchor=_section_anchor(active_tab)))
 
     # Get module states for the Modules tab
     module_states = state.module_manager.get_all_module_states() if state.module_manager else []

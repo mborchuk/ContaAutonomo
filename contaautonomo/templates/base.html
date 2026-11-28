@@ -95,6 +95,9 @@
             <button type="button" class="sidebar-close icon-btn" aria-label="Close menu">✕</button>
         </div>
 
+        {# A page may replace the navigation (block sidebar_nav) and the first
+           footer item (block sidebar_primary_action), as Settings does. #}
+        {% block sidebar_nav %}
         <nav class="sidebar-nav" aria-label="Primary">
             <ul class="side-list">
                 <li>
@@ -134,6 +137,7 @@
                 {% endfor %}
             </ul>
         </nav>
+        {% endblock %}
         <script>
             // Re-open the groups the owner left open on the previous page.
             (function () {
@@ -150,10 +154,12 @@
         </script>
 
         <div class="sidebar-footer">
+            {% block sidebar_primary_action %}
             <a href="{{ url_for('settings') }}" class="side-link"
                {% if nav_ns.active == 'settings' %}aria-current="page"{% endif %}>
                 <span class="side-icon" aria-hidden="true">⚙️</span><span class="side-label">Settings</span>
             </a>
+            {% endblock %}
             <button id="theme-toggle" type="button" class="side-link theme-switch"
                     role="switch" aria-checked="false" title="Dark mode (D)">
                 <span class="side-icon theme-icon" aria-hidden="true">🌙</span><span class="side-label">Dark mode</span>
@@ -360,6 +366,11 @@
     if (backdrop) backdrop.addEventListener('click', function () { setDrawer(false); });
     var closeBtn = document.querySelector('.sidebar-close');
     if (closeBtn) closeBtn.addEventListener('click', function () { setDrawer(false); });
+    // An in-page link (such as a Settings section) loads no new page: close the drawer.
+    if (sidebar) sidebar.addEventListener('click', function (e) {
+        var link = e.target.closest('a[href^="#"]');
+        if (link && sidebar.classList.contains('open')) setDrawer(false);
+    });
     document.addEventListener('keydown', function (e) {
         if (!sidebar || !sidebar.classList.contains('open')) return;
         if (e.key === 'Escape') { setDrawer(false); return; }
