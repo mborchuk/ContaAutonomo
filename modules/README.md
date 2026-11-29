@@ -736,6 +736,10 @@ setting, read from the database so every worker sees it) passes
 of the wake-up interval and the runs of the process serving the page.
 Documents does so for its text reading (`text_job_schedule`).
 
+Each finished run (time, duration, error) is stored in the table
+`scheduler_run`, the last 10 per job, so the page shows the same last run on
+every worker and after a restart; a job's own `schedule` values still win.
+
 ---
 
 ## Activity Logging

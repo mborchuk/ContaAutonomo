@@ -4,7 +4,7 @@
 
 {% block content %}
 <h1>Scheduled Tasks</h1>
-<p style="color: var(--color-text-muted); margin-bottom: 25px;">Periodic tasks registered by core and modules. The scheduler checks every 30 seconds.</p>
+<p style="color: var(--color-text-muted); margin-bottom: 25px;">Periodic tasks registered by core and modules. The scheduler checks every 30 seconds; the last runs are kept in the database.</p>
 
 {% if jobs %}
 <table>
@@ -41,6 +41,8 @@
                     <span style="color: var(--color-primary); font-weight: 500;">⏳ Running</span>
                 {% elif job.last_error %}
                     <span style="color: var(--color-danger);" title="{{ job.last_error }}">✗ Error</span>
+                {% elif not job.last_run %}
+                    <span style="color: var(--color-text-muted);">Not run yet</span>
                 {% else %}
                     <span style="color: var(--color-success);">✓ OK</span>
                 {% endif %}

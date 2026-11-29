@@ -1048,9 +1048,15 @@ class TaskScheduler:
     only the process holding an exclusive lock on *lock_path* (default
     ``app.config['SCHEDULER_LOCK_PATH']``) runs jobs. The others keep retrying, so
     when the leader exits another worker takes over.
+
+    With *db*, each finished run is also stored in the table ``scheduler_run``
+    (the last RUNS_KEPT per job), so Scheduled Tasks shows the same last run,
+    error and history on every worker and after a restart.
     """
 
-    def __init__(self, app, lock_path=None):
+    RUNS_KEPT = 10
+
+    def __init__(self, app, lock_path=None, db=None):
         self._app = app
         self._jobs = {}          # job_id -> dict
         self._lock = __import__('threading').Lock()
@@ -1060,6 +1066,7 @@ class TaskScheduler:
                            or app.config.get('SCHEDULER_LOCK_PATH')
                            or os.path.join(app.instance_path, 'scheduler.lock'))
         self._leader_file = None
+        self._db = db
 
     # ---- public API used by modules ----
 
@@ -1130,10 +1137,81 @@ class TaskScheduler:
                     'history': list(j.get('history', [])),
                     'schedule_label': None,
                 })
+        self._apply_stored_runs(out)
         for job in out:
             if job['id'] in schedules:
                 self._apply_schedule(job, schedules[job['id']])
         return out
+
+    # ---- stored runs (table scheduler_run) ----
+
+    @staticmethod
+    def _runs_table(conn):
+        """Created when first needed (a restored database may not have it)."""
+        from sqlalchemy import text
+        conn.execute(text('''
+            CREATE TABLE IF NOT EXISTS scheduler_run (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id TEXT NOT NULL,
+                ran_at TEXT NOT NULL,
+                duration_ms INTEGER,
+                error TEXT
+            )
+        '''))
+        conn.execute(text('CREATE INDEX IF NOT EXISTS ix_scheduler_run_job '
+                          'ON scheduler_run (job_id, id)'))
+
+    def _store_run(self, jid, run):
+        """Keep one finished run; never raises (the run itself is done)."""
+        if self._db is None:
+            return
+        from sqlalchemy import text
+        try:
+            with self._app.app_context(), self._db.engine.begin() as conn:
+                self._runs_table(conn)
+                conn.execute(text('INSERT INTO scheduler_run (job_id, ran_at, duration_ms, error) '
+                                  'VALUES (:job, :ran_at, :ms, :error)'),
+                             {'job': jid, 'ran_at': run['ran_at'], 'ms': run['duration_ms'],
+                              'error': run['error']})
+                conn.execute(text('DELETE FROM scheduler_run WHERE job_id = :job AND id NOT IN '
+                                  '(SELECT id FROM scheduler_run WHERE job_id = :job '
+                                  'ORDER BY id DESC LIMIT :keep)'),
+                             {'job': jid, 'keep': self.RUNS_KEPT})
+        except Exception:
+            logger.warning('Scheduler: the run of %s could not be stored', jid, exc_info=True)
+
+    def _apply_stored_runs(self, jobs):
+        """Last run, error and history from scheduler_run, which every worker
+        reads; a job's next run then follows its stored last run."""
+        if self._db is None or not jobs:
+            return
+        from sqlalchemy import text
+        try:
+            with self._db.engine.begin() as conn:
+                self._runs_table(conn)
+                rows = conn.execute(text('SELECT job_id, ran_at, duration_ms, error '
+                                         'FROM scheduler_run ORDER BY id')).fetchall()
+        except Exception:
+            logger.warning('Scheduler: stored runs could not be read', exc_info=True)
+            return
+        stored = {}
+        for job_id, ran_at, ms, error in rows:
+            stored.setdefault(job_id, []).append(
+                {'ran_at': ran_at, 'duration_ms': ms, 'error': error})
+        for job in jobs:
+            runs = stored.get(job['id'])
+            if not runs:
+                continue
+            last = runs[-1]
+            if job['last_run'] and job['last_run'] > last['ran_at']:
+                continue  # this process ran it after the stored run (store failed)
+            job['history'] = runs[-self.RUNS_KEPT:]
+            job['last_run'] = last['ran_at']
+            job['last_error'] = last['error']
+            if job['type'] == 'interval':
+                from datetime import datetime, timedelta
+                job['next_run'] = (datetime.fromisoformat(last['ran_at'])
+                                   + timedelta(seconds=job['interval'])).isoformat()
 
     @staticmethod
     def _apply_schedule(job, schedule):
@@ -1274,12 +1352,14 @@ class TaskScheduler:
                     j['type'], j['interval'], j['time_str'])
                 # Keep a bounded in-memory run history for the Scheduled Tasks page.
                 hist = j.setdefault('history', [])
-                hist.append({
+                run = {
                     'ran_at': j['last_run'].isoformat(),
                     'duration_ms': int((_time.time() - _started) * 1000),
                     'error': j['last_error'],
-                })
-                del hist[:-10]  # keep last 10
+                }
+                hist.append(run)
+                del hist[:-self.RUNS_KEPT]
+            self._store_run(jid, run)
 
 
 class CoreServices:
@@ -1302,7 +1382,7 @@ class CoreServices:
         self._storage_backend = LocalStorageBackend(paths.data_dir())
         self._activity_logger = FileActivityLogger(paths.data_dir())
         self._activity_listeners = []
-        self._scheduler = TaskScheduler(app)
+        self._scheduler = TaskScheduler(app, db=db)
 
     @property
     def module_manager(self):

@@ -210,6 +210,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   writes logs or generated invoice PDFs into the checkout.
 
 ### Fixed
+- System → Scheduled Tasks showed no last run for most jobs: runs were kept
+  only in the memory of the worker that ran them, so the page was empty after
+  a restart and on any other worker. The last 10 runs of each job are now
+  stored in the database (table `scheduler_run`, created on first use), and
+  a job that has not run yet says *Not run yet* instead of ✓ OK.
 - System → Scheduled Tasks showed the text-reading job of Documents as
   running every minute, whatever Settings → Documents said: the scheduler
   wakes it every minute and the job checks the setting itself. The page now
