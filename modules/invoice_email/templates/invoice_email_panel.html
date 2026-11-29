@@ -5,7 +5,7 @@
     {% if not configured %}
     <p class="muted">
         SMTP is not configured yet — set it up in
-        <a href="{{ url_for('settings') }}#invoice_email">Settings → Email</a>.
+        <a href="{{ url_for('settings') }}#mod_invoice_email">Settings → Email</a>.
     </p>
     {% else %}
     <form method="POST" action="{{ url_for('invoice_email.email_send', invoice_id=invoice.id) }}">
