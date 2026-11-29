@@ -780,6 +780,13 @@ and `modules/calendar/README.md`).
   and up to five more (`calendar_config` key `zones`); a timed event shows in
   each, and the page has a clock per zone. In the `.ics`, timed events are UTC
 - Function: `calendar.events_between(date_from, date_to)`
+- Subscription link: `POST /calendar/feed/new` shows a link with a random token
+  once (only its SHA-256 is stored, `calendar_config` key `feed`); `GET
+  /calendar/feed/<token>.ics` is read **without login** (token compared in
+  constant time, plain 404 otherwise, 30 requests a minute, `Cache-Control:
+  private`), titles and dates only unless the owner included the details;
+  `POST /calendar/feed/off`. Activity log `calendar_feed_created`,
+  `calendar_feed_revoked` (category `auth`)
 - Sources: Fiscal Calendar (`es.tax_deadlines`: last filing days, VAT advance debits), the
   Calendar itself (`invoices.due`: unpaid issued invoices by due date), Recurring Invoices
   (`recurring.drafts`), Documents (`documents.dates`: expiry, retention end), RETA Advisor

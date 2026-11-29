@@ -109,10 +109,40 @@
     Calendar or Outlook. It holds the sources ticked above. A downloaded file does not
     change later: download it again after new dates appear.</p>
 
+<h3 id="subscribe">Subscribe from another calendar</h3>
+{% if feed %}
+<p>A subscription link is on since {{ feed.created }}{% if feed.sources %} for: {{ feed.sources | join(', ') }}{% endif %},
+    {% if feed.details %}with details{% else %}titles and dates only{% endif %}.
+    {% if feed.last_read %}Last read by a calendar: {{ feed.last_read | replace('T', ' ') }}.{% else %}No calendar has read it yet.{% endif %}</p>
+{% else %}
+<p>Off. A subscription link lets Google Calendar, Apple Calendar or Outlook read these dates
+    themselves and keep them up to date.</p>
+{% endif %}
+<form method="post" action="{{ url_for('calendar.calendar_feed_new') }}" class="cal-feed"
+      {% if feed %}onsubmit="return confirm('The current link stops working. Make a new one?');"{% endif %}>
+    {% for s in chosen %}{% if not all_chosen %}<input type="hidden" name="source" value="{{ s }}">{% endif %}{% endfor %}
+    <label><input type="checkbox" name="details" value="1"> Include the details (document names,
+        template names, filing windows), not only titles and dates</label>
+    <div class="action-row">
+        <button type="submit" class="btn btn-secondary">{% if feed %}🔄 Make a new link{% else %}🔗 Make a subscription link{% endif %}</button>
+    </div>
+</form>
+{% if feed %}
+<form method="post" action="{{ url_for('calendar.calendar_feed_off') }}" class="cal-feed">
+    <button type="submit" class="btn btn-danger">Turn the link off</button>
+</form>
+{% endif %}
+<p class="fine-print">The link holds the sources ticked above{% if all_chosen %} (all){% endif %}. It
+    is shown once; the app keeps only a fingerprint of it. Titles carry no amounts and no
+    names of people. Anyone who has the link can read it: keep it private, and make a new one
+    if it leaks.</p>
+
 <style>
 .cal-month { margin: 0 0 var(--space-3); font-size: var(--fs-lg); }
 .cal-clocks { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-3); }
 .cal-time { font-weight: var(--fw-medium); }
+.cal-feed { margin-bottom: var(--space-3); }
+.cal-feed label { display: flex; gap: var(--space-2); align-items: flex-start; }
 .cal-filter { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-4); }
 .cal-filter label { display: inline-flex; gap: var(--space-1); align-items: center; }
 .cal-grid { width: 100%; table-layout: fixed; border-collapse: collapse; }

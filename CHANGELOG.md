@@ -15,6 +15,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   for Google Calendar, Apple Calendar or Outlook. Modules add events with
   the new `calendar_events` capability; titles carry no amounts or names.
   The Docker image installs `tzdata`.
+- **Calendar subscription link.** Google Calendar, Apple Calendar or Outlook
+  can subscribe to a private link and keep the dates up to date. The link is
+  shown once (the app keeps only a fingerprint), carries titles and dates
+  unless you include the details, and can be renewed or turned off on the
+  Calendar page. Like the REST API, it is read with its token instead of a
+  login.
 - **More dates on the Calendar.** Unpaid invoices on their due date (overdue
   in red), the days recurring templates make their drafts, document expiry
   dates and the end of a record's retention, and the monthly Social Security
