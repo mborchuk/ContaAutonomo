@@ -374,7 +374,7 @@ class DocumentsModule(BaseModule):
                 job_type='interval', interval=TEXT_JOB_TICK,
                 description='Read the text of new PDF files for search '
                             '(how often and how many: Settings → Documents)',
-                timeout=900)
+                timeout=900, schedule=self.text_job_schedule)
         except Exception as e:  # pragma: no cover - defensive
             self.logger.exception('Failed to register the read-text job: %s', e)
 
@@ -1339,6 +1339,20 @@ class DocumentsModule(BaseModule):
             return datetime.fromisoformat(self._get_config('text_job_last_run', ''))
         except ValueError:
             return None
+
+    def text_job_schedule(self, now=None):
+        """What Scheduled Tasks shows for the job: the interval and batch of
+        Settings → Documents and the last run stored in the database (the
+        scheduler only wakes it every minute)."""
+        cfg = self.text_job_config()
+        last = self._text_job_last_run()
+        if not cfg['enabled']:
+            return {'label': 'Off (Settings → Documents)', 'last_run': last, 'next_run': None}
+        now = now or datetime.now()
+        files = 'PDF' if cfg['batch'] == 1 else 'PDFs'
+        due = last + timedelta(minutes=cfg['interval']) if last else now
+        return {'label': f"Every {cfg['interval']} min, {cfg['batch']} {files} per run",
+                'last_run': last, 'next_run': max(due, now)}
 
     def scheduled_read_text(self, now=None):
         """Scheduler tick: read a batch when the job is on and its interval

@@ -210,6 +210,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   writes logs or generated invoice PDFs into the checkout.
 
 ### Fixed
+- System → Scheduled Tasks showed the text-reading job of Documents as
+  running every minute, whatever Settings → Documents said: the scheduler
+  wakes it every minute and the job checks the setting itself. The page now
+  shows the interval and PDFs per run from Settings → Documents (or *Off*),
+  with the last real run and when the next is due. Jobs can report their own
+  schedule with `add_job(..., schedule=callable)`.
 - Documents: the edit form showed "None" in an empty description.
 - Documents: deleting a document deleted the stored files its duplicate
   still used; a stored file is now deleted only when nothing uses it.

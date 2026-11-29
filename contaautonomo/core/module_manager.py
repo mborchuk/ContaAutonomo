@@ -1064,7 +1064,8 @@ class TaskScheduler:
     # ---- public API used by modules ----
 
     def add_job(self, job_id, func, job_type='interval',
-                interval=3600, time_str='03:00', description='', timeout=3600):
+                interval=3600, time_str='03:00', description='', timeout=3600,
+                schedule=None):
         """
         Register a periodic job.
 
@@ -1077,6 +1078,12 @@ class TaskScheduler:
             description: human-readable label
             timeout:     max seconds a single run may take before being
                          abandoned so it can't block the scheduler forever
+            schedule:    optional callable (no args) for a job that wakes
+                         often and decides itself when to work, from a
+                         setting in the database: returns {'label',
+                         'last_run', 'next_run'} (each optional; times as
+                         datetimes) — what Scheduled Tasks shows instead of
+                         the wake-up interval and this process's own runs
         """
         with self._lock:
             self._jobs[job_id] = {
@@ -1086,6 +1093,7 @@ class TaskScheduler:
                 'time_str': time_str,
                 'description': description,
                 'timeout': timeout,
+                'schedule': schedule,
                 'last_run': None,
                 'next_run': self._calc_next(job_type, interval, time_str),
                 'running': False,
@@ -1099,10 +1107,16 @@ class TaskScheduler:
             self._jobs.pop(job_id, None)
 
     def get_jobs(self):
-        """Return a snapshot list of registered jobs (safe for templates)."""
+        """Return a snapshot list of registered jobs (safe for templates).
+        A job with a `schedule` callable reports its own label, last and next
+        run (`schedule_label`; times replace the scheduler's), read outside
+        the lock; a callable that fails leaves the scheduler's values."""
         with self._lock:
             out = []
+            schedules = {}
             for jid, j in self._jobs.items():
+                if j.get('schedule'):
+                    schedules[jid] = j['schedule']
                 out.append({
                     'id': jid,
                     'description': j['description'],
@@ -1114,8 +1128,25 @@ class TaskScheduler:
                     'running': j['running'],
                     'last_error': j['last_error'],
                     'history': list(j.get('history', [])),
+                    'schedule_label': None,
                 })
-            return out
+        for job in out:
+            if job['id'] in schedules:
+                self._apply_schedule(job, schedules[job['id']])
+        return out
+
+    @staticmethod
+    def _apply_schedule(job, schedule):
+        try:
+            info = schedule() or {}
+        except Exception:
+            logger.warning('Scheduler: the schedule of %s could not be read', job['id'],
+                           exc_info=True)
+            return
+        job['schedule_label'] = info.get('label')
+        for key in ('last_run', 'next_run'):
+            if key in info:
+                job[key] = info[key].isoformat() if info[key] else None
 
     def get_history(self, job_id, limit=10):
         """Return the recent run history for a job (most recent last)."""
