@@ -321,10 +321,10 @@ class CalendarModule(BaseModule):
     def _month_arg(value, today):
         try:
             year, month = (int(part) for part in (value or '').split('-'))
-            if 2000 <= year <= 2100 and 1 <= month <= 12:
-                return year, month
         except ValueError:
-            pass
+            return today.year, today.month
+        if 2000 <= year <= 2100 and 1 <= month <= 12:
+            return year, month
         return today.year, today.month
 
     def _chosen_sources(self, sources):
