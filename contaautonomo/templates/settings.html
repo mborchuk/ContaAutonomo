@@ -509,6 +509,9 @@
                     {% if customer.country %}{{ customer.country }}{% endif %}
                 </p>
                 {% endif %}
+                {% if customer.timezone %}
+                <p><strong>Time zone:</strong> {{ customer.timezone }}</p>
+                {% endif %}
                 <div class="customer-actions">
                     <a href="{{ url_for('view_customer', id=customer.id) }}" class="btn btn-primary">View</a>
                     <a href="{{ url_for('edit_customer', id=customer.id) }}" class="btn btn-success">Edit</a>

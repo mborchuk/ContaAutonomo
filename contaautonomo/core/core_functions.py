@@ -43,6 +43,7 @@ def serialize_customer(c):
         'country': c.country,
         'email': c.email,
         'tax_type': c.tax_type,
+        'timezone': c.timezone,
         'is_default': bool(c.is_default),
     }
 
@@ -94,7 +95,7 @@ def register(registry, core, Invoice, Customer, message_center=None, invoice_pdf
         'ledger.list_customers', list_customers,
         'Customer list (name, country, VAT treatment).',
         returns='{"data": [record]}; record: id, name, vat_number, country, email, '
-                'tax_type, is_default',
+                'tax_type, timezone (IANA name or None), is_default',
         assistant=True, record_kind='customer',
         assistant_fields=('id', 'name', 'country', 'tax_type')))
     register_pdf_text(registry)

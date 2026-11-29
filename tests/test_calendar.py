@@ -221,7 +221,7 @@ def test_settings_save_the_zones(calendar, owner, monkeypatch):
     from contaautonomo.app import db
     calendar.Config.query.delete()
     db.session.commit()
-    assert calendar.zones() == {'home': 'Europe/Madrid', 'extra': []}
+    assert calendar.zones() == {'home': 'Europe/Madrid', 'extra': [], 'customer_clocks': True}
     owner.post('/settings', data={
         '_settings_tab': 'calendar', 'calendar_submitted': '1',
         'calendar_home_zone': 'Atlantic/Canary',
@@ -230,7 +230,8 @@ def test_settings_save_the_zones(calendar, owner, monkeypatch):
                                 'Europe/London', 'Australia/Sydney', 'America/Bogota']})
     assert calendar.zones() == {'home': 'Atlantic/Canary',
                                 'extra': ['America/New_York', 'Asia/Tokyo', 'Europe/Warsaw',
-                                          'Europe/London', 'Australia/Sydney']}
+                                          'Europe/London', 'Australia/Sydney'],
+                                'customer_clocks': False}     # box not ticked
     _fake_sources(monkeypatch, calendar,
                   ('a', 'Source A', lambda date_from, date_to: [
                       {'id': '1', 'title': 'Client call', 'start': datetime(2026, 5, 4, 15, 0),

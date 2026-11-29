@@ -18,6 +18,12 @@
            placeholder="{{ 'America/New_York' if i == 0 else '' }}">
 </div>
 {% endfor %}
+<div class="form-group">
+    <label><input type="checkbox" name="calendar_customer_clocks" value="1" {% if zones.customer_clocks %}checked{% endif %}>
+        A clock for each customer's time zone</label>
+    <p class="fine-print">Set a customer's time zone on the customer (Settings → Customers → Edit).
+        An event about a customer shows their local time too.</p>
+</div>
 <p class="fine-print">A name that is not a time zone is not saved.{% if not names %} The server
     has no time zone list; type the exact name.{% endif %}</p>
 <input type="hidden" name="calendar_submitted" value="1">

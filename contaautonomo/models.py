@@ -29,6 +29,7 @@ class Customer(db.Model):
     phone = db.Column(db.String(50))
     is_default = db.Column(db.Boolean, default=False)
     tax_type = db.Column(db.String(20), default='eu_b2b')  # non_eu, eu_b2b, standard
+    timezone = db.Column(db.String(64))  # IANA name, e.g. 'America/New_York'; None = not set
     created_at = db.Column(db.DateTime, default=utcnow)
     invoices = db.relationship('Invoice', backref='customer', lazy=True)
 

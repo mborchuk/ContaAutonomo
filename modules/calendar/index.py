@@ -3,8 +3,9 @@
 The calendar owns no dates. Each module that has them offers a
 `calendar_events` capability (contract in events.py); the calendar collects
 them for the period shown, checks each event, and draws a month view and an
-agenda. Settings → Calendar holds the owner's time zone and up to five more
-(clients elsewhere): a timed event shows in each, with a clock per zone.
+agenda. Settings → Calendar holds the owner's time zone and up to five more;
+each customer's own time zone (on the customer) adds a clock, and an event
+about a customer shows the customer's local time.
 
 A private subscription link lets Google Calendar, Apple Calendar or Outlook
 read the events themselves. The link carries a random token that is shown
@@ -23,12 +24,14 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, Response, redirect, render_template, request, url_for
 
 from contaautonomo.core.module_manager import BaseModule
+from contaautonomo.utils.timezones import zone_names
 
 from . import events as ev
 
 CAPABILITY = 'calendar_events'
 EXPORT_BACK_DAYS = 30
 EXPORT_AHEAD_DAYS = 365
+MAX_CUSTOMER_CLOCKS = 8
 FEED_LIMIT = '30/minute'            # per address; calendars read every few hours
 FEED_CACHE_SECONDS = 900
 FEED_READ_EVERY = timedelta(hours=1)  # how often "last read" is written
@@ -86,7 +89,7 @@ class CalendarModule(BaseModule):
     def zones(self):
         """{'home': IANA name, 'extra': [IANA names]} — the owner's zone and
         the clients' zones shown next to it."""
-        out = {'home': ev.DEFAULT_ZONE, 'extra': []}
+        out = {'home': ev.DEFAULT_ZONE, 'extra': [], 'customer_clocks': True}
         try:
             row = self.Config.query.filter_by(key='zones').first()
             data = json.loads(row.value) if row and row.value else {}
@@ -98,6 +101,42 @@ class CalendarModule(BaseModule):
                 out['home'] = data['home']
             out['extra'] = [z for z in data.get('extra') or [] if ev.zone(z)
                             and z != out['home']][:ev.MAX_EXTRA_ZONES]
+            out['customer_clocks'] = data.get('customer_clocks', True) is not False
+        return out
+
+    def customers(self):
+        """{customer id: {'name', 'timezone'}} of the customers with a time
+        zone, through `ledger.list_customers`; {} without it."""
+        functions = self.core.functions
+        if not functions.available('ledger.list_customers'):
+            return {}
+        try:
+            rows = functions.call('ledger.list_customers').get('data', [])
+        except Exception:
+            self.logger.warning('Reading the customers failed', exc_info=True)
+            return {}
+        return {c['id']: {'name': c.get('name') or '', 'timezone': c['timezone']}
+                for c in rows if ev.zone(c.get('timezone'))}
+
+    def customer_clocks(self, now, zones, customers):
+        """[(city, time, offset, [customer names])] for each customer zone that
+        is not already the owner's or an extra one and whose time now differs
+        from the owner's, at most MAX_CUSTOMER_CLOCKS."""
+        if not zones['customer_clocks']:
+            return []
+        shown = {zones['home'], *zones['extra']}
+        home_offset = now.astimezone(ev.zone(zones['home']) or timezone.utc).utcoffset()
+        by_zone = {}
+        for c in customers.values():
+            if c['timezone'] in shown \
+                    or now.astimezone(ev.zone(c['timezone'])).utcoffset() == home_offset:
+                continue
+            by_zone.setdefault(c['timezone'], []).append(c['name'])
+        out = []
+        for name in sorted(by_zone)[:MAX_CUSTOMER_CLOCKS]:
+            moment = now.astimezone(ev.zone(name))
+            out.append((ev.city(name), moment.strftime('%a %H:%M'), moment.strftime('UTC%z'),
+                        sorted(by_zone[name])))
         return out
 
     def _home(self):
@@ -105,7 +144,7 @@ class CalendarModule(BaseModule):
 
     def get_settings_html(self, settings):
         return self.render_settings_template('calendar_settings_panel.html', zones=self.zones(),
-                                             names=ev.zone_names(), max_extra=ev.MAX_EXTRA_ZONES)
+                                             names=zone_names(), max_extra=ev.MAX_EXTRA_ZONES)
 
     def save_settings(self, settings, form):
         if 'calendar_submitted' not in form:
@@ -117,7 +156,8 @@ class CalendarModule(BaseModule):
             if ev.zone(name) and name != home and name not in extra:
                 extra.append(name)
         data = {'home': home if ev.zone(home) else ev.DEFAULT_ZONE,
-                'extra': extra[:ev.MAX_EXTRA_ZONES]}
+                'extra': extra[:ev.MAX_EXTRA_ZONES],
+                'customer_clocks': form.get('calendar_customer_clocks') == '1'}
         row = self.Config.query.filter_by(key='zones').first()
         if not row:
             row = self.Config(key='zones')
@@ -204,6 +244,7 @@ class CalendarModule(BaseModule):
         sorted by day. `only` limits it to some source ids."""
         events, failed = [], []
         home = self._home()
+        customers = self.customers()
         for source in self.sources():
             if only and source['id'] not in only:
                 continue
@@ -214,6 +255,11 @@ class CalendarModule(BaseModule):
                 failed.append(source['name'])
                 continue
             for item in raw:
+                customer = customers.get(item.get('customer_id')) if isinstance(item, dict) \
+                    else None
+                if customer and not item.get('tz'):
+                    # A time without a zone, about a customer: the customer's time.
+                    item = dict(item, tz=customer['timezone'], zone_label=customer['name'])
                 event = ev.clean_event(item, source['id'], source['name'], home)
                 if event is None:
                     self.logger.warning('Calendar source %s gave an event that cannot be '
@@ -252,6 +298,7 @@ class CalendarModule(BaseModule):
                          else 'warning' if (due - today).days <= 7 else 'info')
                 out.append({'id': f'invoice:{inv.id}', 'title': f'Invoice {inv.invoice_number} due',
                             'start': due, 'kind': 'due', 'level': level,
+                            'customer_id': inv.customer_id,
                             'url': f'/view/{inv.id}',
                             'details': 'Overdue: not marked paid.' if due < today
                             else 'Not marked paid yet.'})
@@ -316,6 +363,7 @@ class CalendarModule(BaseModule):
                 by_day=ev.by_day(events, days), events=in_month, sources=sources,
                 chosen=chosen, all_chosen=len(chosen) == len(sources), failed=failed,
                 clocks=ev.clocks(now, home, zones['extra']),
+                customer_clocks=module.customer_clocks(now, zones, module.customers()),
                 times={e['uid']: ev.times(e, home, zones['extra']) for e in events},
                 prev='%04d-%02d' % ev.shift_month(year, month, -1),
                 next='%04d-%02d' % ev.shift_month(year, month, 1),

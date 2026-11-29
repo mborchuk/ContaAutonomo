@@ -28,6 +28,10 @@ logger = logging.getLogger(__name__)
 # Type definitions match the ALTER statements that shipped before this file
 # existed, so upgraded and fresh databases end up with the same defaults.
 CORE_COLUMNS = {
+    'customer': [
+        # The customer's IANA time zone (Calendar clocks and times).
+        ('timezone', 'VARCHAR(64)'),
+    ],
     'settings': [
         ('social_security_monthly', 'FLOAT DEFAULT 0.0'),
         ('log_path', "VARCHAR(500) DEFAULT ''"),

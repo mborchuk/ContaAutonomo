@@ -15,6 +15,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   for Google Calendar, Apple Calendar or Outlook. Modules add events with
   the new `calendar_events` capability; titles carry no amounts or names.
   The Docker image installs `tzdata`.
+- **A time zone per customer.** The customer form has a *Time zone* field (a
+  real IANA name only, e.g. `America/New_York`); the customer page shows their
+  time now, and `GET /api/v1/customers` returns it. The Calendar adds a clock
+  for each customer zone whose time differs from yours, and shows an event
+  about a customer at their local time too.
 - **Calendar subscription link.** Google Calendar, Apple Calendar or Outlook
   can subscribe to a private link and keep the dates up to date. The link is
   shown once (the app keeps only a fingerprint), carries titles and dates

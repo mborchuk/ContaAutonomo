@@ -37,6 +37,17 @@ to five more, e.g. the zones of clients elsewhere (`America/New_York`).
   (`22:00 · New York 16:00 · Tokyo 06:00 Tue`).
 - A name that is not an IANA time zone is not saved.
 
+**Customers' time zones.** A customer can have a time zone (customer form →
+*Time zone*; the customer page shows their time now). The calendar reads them
+through `ledger.list_customers`:
+
+- a clock for each customer zone, marked 👤 with the customers' names on hover,
+  when its time now differs from yours and it is not one of your zones (at most
+  8; Settings → Calendar can switch them off);
+- an event with a `customer_id` and a time without `tz` is read in that
+  customer's zone and shows their local time with the customer's name
+  (`10:00 · Example Corp 04:00`). An event's own `tz` wins.
+
 The zones come from the host's time zone database (`zoneinfo`); the Docker
 image installs `tzdata`.
 
@@ -61,6 +72,7 @@ def calendar_events(self, date_from, date_to):
 | `start` | Required. A `date` for an all-day event; a `datetime` for an event at a time (aware, or naive with `tz`; naive without `tz` is read in the owner's zone) |
 | `end` | Optional: the last day of an all-day event over several days, or the end time of a timed one |
 | `tz` | Optional IANA zone of a naive `start`/`end`, e.g. a client's |
+| `customer_id` | Optional: the customer the event is about. Without `tz`, a naive time is read in that customer's zone |
 | `kind` | `deadline`, `payment`, `due`, `renewal` or `other` (default) |
 | `level` | `info` (default), `warning`, `danger`: the colour of the event |
 | `url` | Optional path in the app (`/x`); anything else is dropped |
@@ -74,7 +86,7 @@ Sources today:
 | Source (`id`) | Module | Events |
 |---|---|---|
 | Tax deadlines (`es.tax_deadlines`) | Fiscal Calendar | The last filing day of each form you file; the VAT advance debits of a yearly-VAT year |
-| Invoices due (`invoices.due`) | Calendar (core invoices) | The due date of each issued or pending invoice not paid: overdue red, due within 7 days amber. Title: the invoice number |
+| Invoices due (`invoices.due`) | Calendar (core invoices) | The due date of each issued or pending invoice not paid: overdue red, due within 7 days amber. Title: the invoice number; `customer_id` set |
 | Recurring invoices (`recurring.drafts`) | Recurring Invoices | Each day an active template makes a draft in the period, by its cadence; the template name in the details |
 | Documents (`documents.dates`) | Documents | Expiry dates (amber within 30 days, red when passed) and the day a declared record's retention ends. Title: the identifier (`DOC-2031-0001`); the name in the details |
 | Social Security (RETA) (`es.reta_payments`) | RETA Advisor | The monthly quota debit, the last weekday of each month, only when Settings → General has a monthly quota. No amount |

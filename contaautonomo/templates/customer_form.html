@@ -37,6 +37,15 @@
     </div>
 
     <div class="form-group">
+        <label for="timezone">Time zone</label>
+        <input type="text" id="timezone" name="timezone" list="customer-zone-names" autocomplete="off"
+               spellcheck="false" maxlength="64" placeholder="e.g. America/New_York"
+               value="{{ customer.timezone if customer and customer.timezone else '' }}">
+        <datalist id="customer-zone-names">{% for n in zone_names %}<option value="{{ n }}">{% endfor %}</datalist>
+        <small class="fine-print">Where the customer works. The Calendar shows their local time and a clock for it. Optional.</small>
+    </div>
+
+    <div class="form-group">
         <label for="email">Email</label>
         <input type="text" id="email" name="email" value="{{ customer.email if customer else '' }}">
     </div>
