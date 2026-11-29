@@ -10,7 +10,7 @@
 
 <p class="note">
     Showing forms you file ({{ selected | join(', ') if selected else 'none selected' }}).
-    Change which forms in <a href="{{ url_for('settings') }}#fiscal_calendar">Settings → Fiscal Calendar</a>.
+    Change which forms in <a href="{{ url_for('settings') }}#mod_fiscal_calendar">Settings → Fiscal Calendar</a>.
     Verify dates against the official AEAT calendar before filing.
 </p>
 {% if deadlines | rejectattr('verified') | list %}
