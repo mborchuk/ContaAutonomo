@@ -195,6 +195,38 @@ class FiscalCalendarModule(BaseModule):
                      returns='[form], sorted'),
         ]
 
+    # --- Calendar module (calendar_events capability) ---------------------- #
+
+    def get_capabilities(self):
+        return [{'type': 'calendar_events', 'id': 'es.tax_deadlines', 'name': 'Tax deadlines',
+                 'action': self.calendar_events}]
+
+    def calendar_events(self, date_from, date_to):
+        """The last filing day of each form the owner files (and the VAT
+        advance debits of a yearly-VAT year) between two days, for the
+        Calendar module."""
+        selected = self._selected_forms()
+        out = []
+        # A fiscal year's deadlines run into the next year (Q4, annual forms).
+        for year in range(date_from.year - 1, date_to.year + 1):
+            for e in deadlines_for_year(year, self._adjust):
+                if e['form'] not in selected or not date_from <= e['window_end'] <= date_to:
+                    continue
+                debit = str(e['period']).startswith('advance')
+                window = (f"{e['window_start']:%d/%m/%Y} – {e['window_end']:%d/%m/%Y}")
+                out.append({
+                    'id': f"{e['form']}:{e['year']}:{e['period']}",
+                    'title': (self._label(e) if debit
+                              else f"Last day: {self._label(e)}"),
+                    'start': e['window_end'], 'kind': 'payment' if debit else 'deadline',
+                    'url': '/fiscal-calendar/',
+                    'details': ('Debited by the AEAT on this day.' if debit
+                                else f'Filing window {window}.')
+                               + ('' if e.get('verified', True)
+                                  else ' Dates to verify against the AEAT calendar.'),
+                })
+        return out
+
     def get_dashboard_panels(self):
         # No panel: upcoming windows are messages in the top-bar bell. Opening
         # the dashboard posts any new one at once, besides the daily job.

@@ -62,6 +62,7 @@ ContaAutónomo combines day-to-day finance workflows with optional modules. Enab
 | **Invoice Designer** | Visual editor for custom invoice PDF templates with grid layout and presets |
 | **AI Agent** | Connection between modules and AI providers (OpenAI, Anthropic, Claude Code CLI, Kiro CLI): modules ask through it by function name and never see an API key |
 | **AI Parser** | Parse invoice and expense-receipt data from PDFs/images using AI providers (OpenAI, Anthropic, Google) |
+| **Calendar** | The dates of every module (tax deadlines, payments, renewals) on a month view, with your clients' time zones, and as an `.ics` file for Google Calendar, Apple Calendar or Outlook |
 | **Fiscal Calendar** | Spanish AEAT filing deadlines and configurable reminders as messages in the 🔔 message center |
 | **Modelo 303/130 Drafts** | Box-level quarterly IVA/IRPF draft calculator (estimate, not tax advice) |
 | **RETA Advisor** | Contribution-bracket projection and year-end regularization forecast |

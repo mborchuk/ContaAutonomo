@@ -3,10 +3,11 @@ FROM python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6
 WORKDIR /app
 
 # Patch OS packages (clears base-image CVEs in perl-base, libc6, util-linux, …)
-# and install system deps for reportlab.
+# and install system deps for reportlab, and the time zone database the
+# Calendar and Verifactu read through zoneinfo.
 RUN apt-get update && \
     apt-get upgrade -y && \
-    apt-get install -y --no-install-recommends libffi-dev && \
+    apt-get install -y --no-install-recommends libffi-dev tzdata && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 

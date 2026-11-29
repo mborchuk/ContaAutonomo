@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Calendar{% endblock %}
+
+{% macro when(e) -%}
+{%- for label, t in times[e.uid] %}{% if loop.first %}{{ t }}{% else %} · {{ label }} {{ t }}{% endif %}{% endfor -%}
+{%- endmacro %}
+
+{% macro chip(e) -%}
+{% set t = times[e.uid] %}
+<li class="cal-event cal-{{ e.level }} cal-kind-{{ e.kind }}" title="{{ e.source_name }}: {% if t %}{{ when(e) }} {% endif %}{{ e.title }}{% if e.details %} — {{ e.details }}{% endif %}">
+    {%- if t %}<span class="cal-time">{{ t[0][1] }}</span> {% endif -%}
+    {%- if e.url %}<a href="{{ e.url }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif -%}
+</li>
+{%- endmacro %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Calendar</h1>
+    <div class="page-actions">
+        <a href="{{ url_for('calendar.calendar_index', month=prev, source=(chosen|list if not all_chosen else none)) }}" class="btn btn-secondary" aria-label="Previous month">←</a>
+        <a href="{{ url_for('calendar.calendar_index', source=(chosen|list if not all_chosen else none)) }}" class="btn btn-secondary">Today</a>
+        <a href="{{ url_for('calendar.calendar_index', month=next, source=(chosen|list if not all_chosen else none)) }}" class="btn btn-secondary" aria-label="Next month">→</a>
+    </div>
+</div>
+
+<h2 class="cal-month">{{ month_name }}</h2>
+<p class="cal-clocks fine-print" aria-label="Time now">
+    {% for label, t, offset in clocks %}<span class="cal-clock"><strong>{{ label }}</strong> {{ t }} <span class="muted">{{ offset }}</span></span>{% endfor %}
+    <a href="{{ url_for('settings') }}#mod_calendar">Time zones</a>
+</p>
+
+{% if failed %}
+<div class="note note-warning" role="note">⚠ Not shown, it could not be read: {{ failed | join(', ') }}. The server log has the details.</div>
+{% endif %}
+
+{% if not sources %}
+<div class="note note-info">No enabled module offers dates yet. Enable the Fiscal Calendar
+    (Settings → Modules) to see the filing deadlines of the forms you file.</div>
+{% else %}
+<form method="get" class="cal-filter" aria-label="Sources">
+    <input type="hidden" name="month" value="{{ '%04d-%02d' % (year, month) }}">
+    {% for s in sources %}
+    <label><input type="checkbox" name="source" value="{{ s.id }}" {% if s.id in chosen %}checked{% endif %}> {{ s.name }}</label>
+    {% endfor %}
+    <button type="submit" class="btn btn-secondary btn-sm">Show</button>
+</form>
+{% endif %}
+
+<div class="table-wrap cal-grid-wrap">
+<table class="cal-grid">
+    <caption class="sr-only">{{ month_name }}</caption>
+    <thead><tr>{% for d in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}<th scope="col">{{ d }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for week in weeks %}
+        <tr>
+        {% for day in week %}
+            {% set items = by_day[day] %}
+            <td class="{% if day.month != month %}cal-other{% endif %}{% if day == today %} cal-today{% endif %}">
+                <span class="cal-day">{{ day.day }}</span>
+                {% if items %}
+                <ul class="cal-events">
+                    {% for e in items[:3] %}{{ chip(e) }}{% endfor %}
+                    {% if items|length > 3 %}<li class="cal-more">+{{ items|length - 3 }} more</li>{% endif %}
+                </ul>
+                {% endif %}
+            </td>
+        {% endfor %}
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+<h3>This month</h3>
+{% if events %}
+<ul class="cal-agenda">
+    {% for e in events %}
+    <li class="cal-{{ e.level }}">
+        <span class="cal-when">{{ e.start.strftime('%a %d/%m') }}{% if e.end != e.start %} – {{ e.end.strftime('%d/%m') }}{% endif %}{% if times[e.uid] %}<br>{{ when(e) }}{% endif %}</span>
+        <span class="cal-what">{% if e.url %}<a href="{{ e.url }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}
+            {% if e.details %}<span class="fine-print">{{ e.details }}</span>{% endif %}</span>
+        <span class="cal-source fine-print">{{ e.source_name }}</span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty-state">Nothing this month.</p>
+{% endif %}
+
+<h3>Add to another calendar</h3>
+<form method="get" action="{{ url_for('calendar.calendar_export') }}" class="filter-form" aria-label="Download an .ics file">
+    {% for s in chosen %}<input type="hidden" name="source" value="{{ s }}">{% endfor %}
+    <div class="form-grid-4">
+        <div class="form-group">
+            <label for="cal-from">From</label>
+            <input type="date" id="cal-from" name="date_from" value="{{ export_from.isoformat() }}">
+        </div>
+        <div class="form-group">
+            <label for="cal-to">To</label>
+            <input type="date" id="cal-to" name="date_to" value="{{ export_to.isoformat() }}">
+        </div>
+    </div>
+    <div class="action-row">
+        <button type="submit" class="btn btn-secondary">⬇ Download .ics</button>
+    </div>
+</form>
+<p class="fine-print">Import the file into Google Calendar (Settings → Import &amp; export), Apple
+    Calendar or Outlook. It holds the sources ticked above. A downloaded file does not
+    change later: download it again after new dates appear.</p>
+
+<style>
+.cal-month { margin: 0 0 var(--space-3); font-size: var(--fs-lg); }
+.cal-clocks { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-3); }
+.cal-time { font-weight: var(--fw-medium); }
+.cal-filter { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-4); }
+.cal-filter label { display: inline-flex; gap: var(--space-1); align-items: center; }
+.cal-grid { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.cal-grid th { padding: var(--space-2); font-size: var(--fs-sm); color: var(--color-text-muted); text-align: left; }
+.cal-grid td { vertical-align: top; height: 6.5rem; padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); overflow: hidden; }
+.cal-grid td.cal-other { background: var(--color-surface-2); opacity: 0.55; }
+.cal-grid td.cal-today .cal-day { background: var(--color-primary); color: var(--color-on-primary); border-radius: 999px; padding: 0 0.45em; }
+.cal-day { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.cal-events { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
+.cal-event { font-size: var(--fs-xs); line-height: 1.3; margin-bottom: 2px; padding: 1px 4px; border-left: 3px solid var(--color-primary); border-radius: 3px; background: var(--color-primary-tint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-event a { color: inherit; text-decoration: none; }
+.cal-event.cal-warning { border-left-color: var(--color-warning); }
+.cal-event.cal-danger { border-left-color: var(--color-danger); }
+.cal-more { font-size: var(--fs-xs); color: var(--color-text-muted); }
+.cal-agenda { list-style: none; padding: 0; margin: 0 0 var(--space-5); }
+.cal-agenda li { display: grid; grid-template-columns: 11rem 1fr auto; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
+.cal-agenda li.cal-warning .cal-when { color: var(--color-warning); }
+.cal-agenda li.cal-danger .cal-when { color: var(--color-danger); }
+.cal-what .fine-print { display: block; }
+@media (max-width: 700px) {
+    .cal-grid-wrap { display: none; }          /* the agenda is the view on a phone */
+    .cal-agenda li { grid-template-columns: 1fr; gap: 0; }
+}
+</style>
+{% endblock %}

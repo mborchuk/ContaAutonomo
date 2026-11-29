@@ -1,0 +1,250 @@
+"""Calendar — the dates of every module on one page, and as an iCalendar file.
+
+The calendar owns no dates. Each module that has them offers a
+`calendar_events` capability (contract in events.py); the calendar collects
+them for the period shown, checks each event, and draws a month view and an
+agenda. Settings → Calendar holds the owner's time zone and up to five more
+(clients elsewhere): a timed event shows in each, with a clock per zone. The same events download as an .ics file that Google Calendar,
+Apple Calendar or Outlook import. A source that fails is named on the page
+and left out; the others still show.
+"""
+import json
+from datetime import date, datetime, timedelta, timezone
+
+from flask import Blueprint, Response, render_template, request
+
+from contaautonomo.core.module_manager import BaseModule
+
+from . import events as ev
+
+CAPABILITY = 'calendar_events'
+EXPORT_BACK_DAYS = 30
+EXPORT_AHEAD_DAYS = 365
+
+
+class CalendarModule(BaseModule):
+    """Month view and iCalendar export of the events modules offer."""
+
+    @property
+    def module_id(self):
+        return 'calendar'
+
+    @property
+    def name(self):
+        return 'Calendar'
+
+    @property
+    def description(self):
+        return ('Tax deadlines, payments and other dates of the enabled modules on one '
+                'month view, and as an .ics file for Google Calendar, Apple Calendar or '
+                'Outlook.')
+
+    @property
+    def version(self):
+        return '0.1.0'
+
+    @property
+    def nav_items(self):
+        return [{'label': 'Calendar', 'endpoint': 'calendar.calendar_index', 'icon': '🗓️'}]
+
+    @property
+    def settings_tab(self):
+        return {'id': 'calendar', 'label': 'Calendar'}
+
+    def register_models(self, db):
+        self._db = db
+
+        class CalendarConfig(db.Model):
+            __tablename__ = 'calendar_config'
+            __table_args__ = {'extend_existing': True}
+            id = db.Column(db.Integer, primary_key=True)
+            key = db.Column(db.String(100), unique=True, nullable=False)
+            value = db.Column(db.Text)
+
+        self.Config = CalendarConfig
+        return {'CalendarConfig': CalendarConfig}
+
+    # --- Time zones (Settings → Calendar) ------------------------------------ #
+
+    def zones(self):
+        """{'home': IANA name, 'extra': [IANA names]} — the owner's zone and
+        the clients' zones shown next to it."""
+        out = {'home': ev.DEFAULT_ZONE, 'extra': []}
+        try:
+            row = self.Config.query.filter_by(key='zones').first()
+            data = json.loads(row.value) if row and row.value else {}
+        except Exception:  # pragma: no cover - defensive
+            self.logger.warning('Reading the calendar time zones failed', exc_info=True)
+            data = {}
+        if isinstance(data, dict):
+            if ev.zone(data.get('home')):
+                out['home'] = data['home']
+            out['extra'] = [z for z in data.get('extra') or [] if ev.zone(z)
+                            and z != out['home']][:ev.MAX_EXTRA_ZONES]
+        return out
+
+    def _home(self):
+        return ev.zone(self.zones()['home']) or timezone.utc
+
+    def get_settings_html(self, settings):
+        return self.render_settings_template('calendar_settings_panel.html', zones=self.zones(),
+                                             names=ev.zone_names(), max_extra=ev.MAX_EXTRA_ZONES)
+
+    def save_settings(self, settings, form):
+        if 'calendar_submitted' not in form:
+            return  # another tab was saved
+        home = (form.get('calendar_home_zone') or '').strip()
+        extra = []
+        for name in form.getlist('calendar_extra_zone'):
+            name = name.strip()
+            if ev.zone(name) and name != home and name not in extra:
+                extra.append(name)
+        data = {'home': home if ev.zone(home) else ev.DEFAULT_ZONE,
+                'extra': extra[:ev.MAX_EXTRA_ZONES]}
+        row = self.Config.query.filter_by(key='zones').first()
+        if not row:
+            row = self.Config(key='zones')
+            self._db.session.add(row)
+        row.value = json.dumps(data)
+        self._db.session.commit()
+        self.log('calendar_zones_saved', f"{data['home']}; also {', '.join(data['extra']) or '—'}",
+                 category='settings')
+
+    # --- Collecting events ------------------------------------------------- #
+
+    def sources(self):
+        """The enabled `calendar_events` providers: [{'id', 'name', 'module_id'}]."""
+        out = []
+        for cap in self.core.module_manager.find_capabilities(CAPABILITY):
+            source_id = cap.get('id') or cap.get('module_id')
+            out.append({'id': source_id, 'name': cap.get('name') or cap.get('module_name'),
+                        'module_id': cap.get('module_id'), 'action': cap['action']})
+        return out
+
+    def collect(self, first, last, only=None):
+        """(events between `first` and `last`, names of the sources that failed),
+        sorted by day. `only` limits it to some source ids."""
+        events, failed = [], []
+        home = self._home()
+        for source in self.sources():
+            if only and source['id'] not in only:
+                continue
+            try:
+                raw = source['action'](date_from=first, date_to=last) or []
+            except Exception:
+                self.logger.exception('Calendar source %s failed', source['id'])
+                failed.append(source['name'])
+                continue
+            for item in raw:
+                event = ev.clean_event(item, source['id'], source['name'], home)
+                if event is None:
+                    self.logger.warning('Calendar source %s gave an event that cannot be '
+                                        'used', source['id'])
+                elif ev.overlaps(event, first, last):
+                    events.append(event)
+        events.sort(key=ev.sort_key)
+        return events, failed
+
+    def events_between(self, date_from, date_to):
+        """Registry function: the events of a period, as plain values."""
+        events, _failed = self.collect(date_from, date_to)
+        def plain(e):
+            return dict(e, start=e['start'].isoformat(), end=e['end'].isoformat(),
+                        start_at=e['start_at'].isoformat() if e['start_at'] else None,
+                        end_at=e['end_at'].isoformat() if e['end_at'] else None)
+        return {'data': [plain(e) for e in events]}
+
+    def get_functions(self):
+        from contaautonomo.core.functions import Function, Param
+        return [Function(
+            'calendar.events_between', self.events_between,
+            'Dated events of the enabled modules (tax deadlines, payments, renewals) '
+            'between two days.',
+            params=(Param('date_from', 'date', 'First day', required=True),
+                    Param('date_to', 'date', 'Last day', required=True)),
+            returns='{"data": [event]}; event: uid, source, source_name, title, start, end '
+                    '(dates in the owner\'s time zone), start_at, end_at (ISO 8601 with offset, '
+                    'or None all day), zone, kind, level, url, details')]
+
+    # --- Routes ------------------------------------------------------------- #
+
+    @staticmethod
+    def _month_arg(value, today):
+        try:
+            year, month = (int(part) for part in (value or '').split('-'))
+        except ValueError:
+            return today.year, today.month
+        if 2000 <= year <= 2100 and 1 <= month <= 12:
+            return year, month
+        return today.year, today.month
+
+    def _chosen_sources(self, sources):
+        """The source ids ticked in the filter; all when none is."""
+        ids = {s['id'] for s in sources}
+        chosen = {s for s in request.args.getlist('source') if s in ids}
+        return chosen or ids
+
+    def register_routes(self, app):
+        bp = Blueprint('calendar', __name__, template_folder='templates',
+                       url_prefix='/calendar')
+        login_required = self.core.login_required
+        module = self
+
+        @bp.route('/')
+        @login_required
+        def calendar_index():
+            zones = module.zones()
+            home = module._home()
+            now = datetime.now(timezone.utc)
+            today = now.astimezone(home).date()
+            year, month = module._month_arg(request.args.get('month'), today)
+            weeks = ev.month_weeks(year, month)
+            sources = module.sources()
+            chosen = module._chosen_sources(sources)
+            events, failed = module.collect(weeks[0][0], weeks[-1][-1], only=chosen)
+            days = [d for week in weeks for d in week]
+            in_month = [e for e in events
+                        if ev.overlaps(e, date(year, month, 1),
+                                       date(*ev.shift_month(year, month, 1), 1)
+                                       - timedelta(days=1))]
+            return render_template(
+                'calendar_index.html', year=year, month=month, today=today,
+                month_name=date(year, month, 1).strftime('%B %Y'), weeks=weeks,
+                by_day=ev.by_day(events, days), events=in_month, sources=sources,
+                chosen=chosen, all_chosen=len(chosen) == len(sources), failed=failed,
+                clocks=ev.clocks(now, home, zones['extra']),
+                times={e['uid']: ev.times(e, home, zones['extra']) for e in events},
+                prev='%04d-%02d' % ev.shift_month(year, month, -1),
+                next='%04d-%02d' % ev.shift_month(year, month, 1),
+                export_from=today - timedelta(days=EXPORT_BACK_DAYS),
+                export_to=today + timedelta(days=EXPORT_AHEAD_DAYS))
+
+        @bp.route('/export.ics')
+        @login_required
+        def calendar_export():
+            """The events of a period (default: a month back to a year ahead)
+            as an .ics file to import into another calendar."""
+            today = date.today()
+            try:
+                first = date.fromisoformat(request.args.get('date_from') or '')
+            except ValueError:
+                first = today - timedelta(days=EXPORT_BACK_DAYS)
+            try:
+                last = date.fromisoformat(request.args.get('date_to') or '')
+            except ValueError:
+                last = today + timedelta(days=EXPORT_AHEAD_DAYS)
+            if last < first or (last - first).days > 3 * 366:
+                return Response('Choose a period of at most three years.', status=400,
+                                mimetype='text/plain')
+            sources = module.sources()
+            events, _failed = module.collect(first, last, only=module._chosen_sources(sources))
+            body = ev.to_ics(events, 'ContaAutonomo', base_url=request.url_root,
+                             home_zone=module.zones()['home'])
+            module.log('calendar_exported', f'{len(events)} events, {first} to {last}',
+                       category='system')
+            return Response(body, mimetype='text/calendar',
+                            headers={'Content-Disposition':
+                                     f'attachment; filename=contaautonomo_{first:%Y%m%d}_'
+                                     f'{last:%Y%m%d}.ics'})
+
+        app.register_blueprint(bp)
