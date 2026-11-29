@@ -267,7 +267,7 @@ class InvoiceEmailModule(BaseModule):
                 flash(f'Test email sent to {to}.', 'success')
             except Exception as e:
                 flash(f'SMTP test failed: {e}', 'danger')
-            return redirect(url_for('settings') + '#invoice_email')
+            return redirect(url_for('settings') + '#mod_invoice_email')
 
         app.register_blueprint(bp)
 
