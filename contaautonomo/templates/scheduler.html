@@ -26,7 +26,9 @@
             <td>{{ job.description }}</td>
             <td>{{ job.type }}</td>
             <td>
-                {% if job.type == 'daily' %}
+                {% if job.schedule_label %}
+                    {{ job.schedule_label }}
+                {% elif job.type == 'daily' %}
                     Daily at {{ job.time_str }}
                 {% else %}
                     Every {{ (job.interval // 3600) }}h {{ ((job.interval % 3600) // 60) }}m

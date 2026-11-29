@@ -230,6 +230,13 @@ self.core.scheduler.add_job(
 
 View registered tasks at System → Scheduled Tasks.
 
+A job that wakes often and decides itself when to work (an interval kept in a
+setting, read from the database so every worker sees it) passes
+`schedule=callable`: the callable returns `{'label', 'last_run', 'next_run'}`
+(each optional, times as datetimes), and Scheduled Tasks shows those instead
+of the wake-up interval and the runs of the process serving the page.
+Documents does so for its text reading (`text_job_schedule`).
+
 ---
 
 ## Module System

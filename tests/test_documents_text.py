@@ -255,6 +255,27 @@ def test_the_job_follows_the_interval_and_batch(job_settings, client):
     assert job_settings.scheduled_read_text(now=start + timedelta(days=1)) == {}
 
 
+def test_scheduled_tasks_shows_the_settings_not_the_tick(job_settings, client):
+    from datetime import datetime, timedelta
+    now = datetime(2026, 11, 29, 16, 0)
+    _save(client, text_job_interval='60', text_job_batch='2')
+    first = job_settings.text_job_schedule(now=now)
+    assert first == {'label': 'Every 60 min, 2 PDFs per run', 'last_run': None, 'next_run': now}
+    job_settings.scheduled_read_text(now=now)
+    later = job_settings.text_job_schedule(now=now + timedelta(minutes=10))
+    assert later['last_run'] == now and later['next_run'] == now + timedelta(minutes=60)
+    _save(client, text_job_interval='60', text_job_batch='1')
+    assert job_settings.text_job_schedule(now=now)['label'] == 'Every 60 min, 1 PDF per run'
+    _save(client, text_job_enabled=None)
+    assert job_settings.text_job_schedule(now=now)['label'] == 'Off (Settings → Documents)'
+
+
+def test_scheduled_tasks_page_shows_the_documents_setting(job_settings, client):
+    _save(client, text_job_interval='60', text_job_batch='2')
+    html = client.get('/scheduler').get_data(as_text=True)
+    assert 'Every 60 min, 2 PDFs per run' in html
+
+
 def test_the_settings_panel_shows_the_counts(job_settings, client):
     _create(client, _pdf('Recibo'), 'r.pdf', name='Receipt')
     _create(client, _pdf(None), 's.pdf', name='Scan')
