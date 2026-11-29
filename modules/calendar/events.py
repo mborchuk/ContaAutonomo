@@ -28,7 +28,7 @@ returns reaches a page or a file without it.
 """
 from datetime import date, datetime, timedelta, timezone
 
-from contaautonomo.utils.timezones import city, zone, zone_names  # noqa: F401 (re-exported)
+from contaautonomo.utils.timezones import city, zone  # noqa: F401 (re-exported)
 
 KINDS = ('deadline', 'payment', 'due', 'renewal', 'other')
 LEVELS = ('info', 'warning', 'danger')

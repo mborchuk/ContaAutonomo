@@ -24,6 +24,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, Response, redirect, render_template, request, url_for
 
 from contaautonomo.core.module_manager import BaseModule
+from contaautonomo.utils.timezones import zone_names
 
 from . import events as ev
 
@@ -143,7 +144,7 @@ class CalendarModule(BaseModule):
 
     def get_settings_html(self, settings):
         return self.render_settings_template('calendar_settings_panel.html', zones=self.zones(),
-                                             names=ev.zone_names(), max_extra=ev.MAX_EXTRA_ZONES)
+                                             names=zone_names(), max_extra=ev.MAX_EXTRA_ZONES)
 
     def save_settings(self, settings, form):
         if 'calendar_submitted' not in form:
