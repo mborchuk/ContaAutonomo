@@ -418,6 +418,39 @@ class DocumentsModule(BaseModule):
             self._db.session.add(df)
         self._db.session.commit()
 
+    # --- Calendar module ---------------------------------------------------- #
+
+    def get_capabilities(self):
+        return [{'type': 'calendar_events', 'id': 'documents.dates', 'name': 'Documents',
+                 'action': self.calendar_events}]
+
+    def calendar_events(self, date_from, date_to, today=None):
+        """Expiry dates, and the day each declared record's retention ends.
+        The title names the document's identifier; its name is in the details."""
+        today = today or date.today()
+        doc = self.Document
+        out = []
+        expiring = doc.query.filter(doc.expiry_date.isnot(None), doc.expiry_date >= date_from,
+                                    doc.expiry_date <= date_to).all()
+        for d in expiring:
+            ref = d.identifier or f'#{d.id}'
+            out.append({'id': f'expiry:{d.id}', 'title': f'Document {ref} expires',
+                        'start': d.expiry_date, 'kind': 'renewal',
+                        'level': ('danger' if d.expiry_date < today else
+                                  'warning' if (d.expiry_date - today).days <= 30 else 'info'),
+                        'url': f'/documents/view/{d.id}', 'details': d.name or ''})
+        records = doc.query.filter(doc.record_declared_at.isnot(None), doc.retain_until.isnot(None),
+                                   doc.retain_until >= date_from,
+                                   doc.retain_until <= date_to).all()
+        for d in records:
+            ref = d.identifier or f'#{d.id}'
+            out.append({'id': f'retention:{d.id}', 'title': f'Retention of {ref} ends',
+                        'start': d.retain_until, 'kind': 'other',
+                        'url': '/documents/retention',
+                        'details': f'{d.name or ""} — keep or dispose of it on the Retention '
+                                   'page.'.strip(' —')})
+        return out
+
     def register_routes(self, app):
         bp = Blueprint('documents', __name__,
                        template_folder='templates', url_prefix='/documents')

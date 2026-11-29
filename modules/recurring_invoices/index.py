@@ -18,7 +18,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 
 from contaautonomo.core.module_manager import BaseModule
 
-from .cadence import CADENCES, due_dates
+from .cadence import CADENCES, add_cadence, due_dates
 from contaautonomo.utils.db_helpers import db_get_or_404
 from contaautonomo.utils.timeutil import utcnow
 
@@ -214,6 +214,28 @@ class RecurringInvoicesModule(BaseModule):
         ]
 
     # --- Routes ------------------------------------------------------------- #
+
+    # --- Calendar module ---------------------------------------------------- #
+
+    def get_capabilities(self):
+        return [{'type': 'calendar_events', 'id': 'recurring.drafts',
+                 'name': 'Recurring invoices', 'action': self.calendar_events}]
+
+    def calendar_events(self, date_from, date_to):
+        """The days each active template makes its next drafts. The title
+        says what happens; the template name is in the details."""
+        out = []
+        for tpl in self.RecurringInvoice.query.filter_by(active=True).all():
+            day, guard = tpl.next_run_date, 0
+            while day and day <= date_to and guard < 400:
+                if day >= date_from:
+                    out.append({'id': f'template:{tpl.id}:{day.isoformat()}',
+                                'title': 'Recurring invoice draft', 'start': day,
+                                'kind': 'other', 'url': '/recurring-invoices/',
+                                'details': f'Template "{tpl.name}" makes a draft '
+                                           f'({tpl.cadence}).'})
+                day, guard = add_cadence(day, tpl.cadence), guard + 1
+        return out
 
     def register_routes(self, app):
         bp = Blueprint('recurring_invoices', __name__,

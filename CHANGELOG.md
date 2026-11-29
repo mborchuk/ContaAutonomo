@@ -15,6 +15,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   for Google Calendar, Apple Calendar or Outlook. Modules add events with
   the new `calendar_events` capability; titles carry no amounts or names.
   The Docker image installs `tzdata`.
+- **More dates on the Calendar.** Unpaid invoices on their due date (overdue
+  in red), the days recurring templates make their drafts, document expiry
+  dates and the end of a record's retention, and the monthly Social Security
+  (RETA) debit when a quota is set.
 - **Verifactu: the event log of a «NO VERI\*FACTU» system.** Orden
   HAC/1177/2024, artículo 9 requires a system that does not send its records
   to the AEAT to log events, chained and hashed like the billing records. The
