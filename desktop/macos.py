@@ -1,18 +1,24 @@
 """
-The macOS side of the desktop build: a Dock app with a menu, no window.
+The macOS side of the desktop build: a Dock app with a menu and an icon in
+the menu bar (status item), no window.
 
 The app's pages open in the user's own browser (Safari, Chrome, …), where
-downloads, uploads, PDFs and printing work as they do today. The Dock icon
-and the menu bar give what a double-clicked program needs: clicking the icon
-or *Open in Browser* (⌘O) opens the pages again, *Show Data Folder* opens the
-folder to back up in Finder, and Quit (⌘Q) stops the server.
+downloads, uploads, PDFs and printing work as they do today. The Dock icon,
+the app menu and the menu-bar icon give what a double-clicked program needs:
+clicking the Dock icon or *Open in Browser* (⌘O) opens the pages again, *Show
+Data Folder* opens the folder to back up in Finder, and Quit (⌘Q) stops the
+server. The menu-bar icon stays visible while the app runs, also when another
+app is in front.
 """
+import signal
+
 import AppKit
 import Foundation
 import objc
-from PyObjCTools import AppHelper
+from PyObjCTools import AppHelper, MachSignals
 
 APP_TITLE = 'ContaAutónomo'
+STATUS_SYMBOL = 'eurosign.circle'      # SF Symbol, drawn as a template image
 
 
 class AppDelegate(AppKit.NSObject):
@@ -25,9 +31,12 @@ class AppDelegate(AppKit.NSObject):
         self.folder = folder
         self.open_at_start = open_at_start
         self.on_quit = on_quit
+        self.status_item = None
         return self
 
     def applicationDidFinishLaunching_(self, _notification):
+        # Kept on the delegate: a status item that is not referenced disappears.
+        self.status_item = _status_item(self)
         if self.open_at_start:
             self.openBrowser_(None)
 
@@ -70,6 +79,33 @@ def _main_menu(delegate):
     return menubar
 
 
+def _status_item(delegate):
+    """The icon in the menu bar, with the app's menu."""
+    bar = AppKit.NSStatusBar.systemStatusBar()
+    item = bar.statusItemWithLength_(AppKit.NSVariableStatusItemLength)
+    button = item.button()
+    image = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(
+        STATUS_SYMBOL, APP_TITLE)
+    if image is not None:
+        image.setTemplate_(True)          # follows light and dark menu bars
+        button.setImage_(image)
+    else:
+        button.setTitle_('CA')
+    button.setToolTip_(f'{APP_TITLE} — {delegate.url}')
+
+    menu = AppKit.NSMenu.alloc().initWithTitle_(APP_TITLE)
+    running = _menu_item(f'{APP_TITLE} is running at {delegate.url}', None, '')
+    running.setEnabled_(False)
+    menu.addItem_(running)
+    menu.addItem_(AppKit.NSMenuItem.separatorItem())
+    menu.addItem_(_menu_item('Open in Browser', 'openBrowser:', '', delegate))
+    menu.addItem_(_menu_item('Show Data Folder', 'showDataFolder:', '', delegate))
+    menu.addItem_(AppKit.NSMenuItem.separatorItem())
+    menu.addItem_(_menu_item(f'Quit {APP_TITLE}', 'terminate:', ''))
+    item.setMenu_(menu)
+    return item
+
+
 def run(url, folder, open_at_start=True, on_quit=lambda: None):
     """Run the Dock app until the user quits; `on_quit` stops the server."""
     app = AppKit.NSApplication.sharedApplication()
@@ -78,4 +114,9 @@ def run(url, folder, open_at_start=True, on_quit=lambda: None):
         url, folder, open_at_start, on_quit)
     app.setDelegate_(delegate)
     app.setMainMenu_(_main_menu(delegate))
-    AppHelper.runEventLoop(installInterrupt=True)
+    # Ctrl+C and `kill` quit like the menu does, so the server stops cleanly.
+    # MachSignals delivers them inside the event loop (a plain Python
+    # handler would wait for the next Python code to run).
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        MachSignals.signal(sig, lambda _sig: app.terminate_(None))
+    AppHelper.runEventLoop()

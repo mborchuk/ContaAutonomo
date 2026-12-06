@@ -9,7 +9,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - **Desktop program for macOS (trial).** ContaAutónomo as a program you
   double-click, without Docker or a terminal: it starts the app on this
   computer only (127.0.0.1) and opens it in your browser; the Dock icon opens
-  it again and Quit stops it. Data lives in
+  it again, a menu-bar icon shows the address and has the same menu, and
+  Quit stops it. Data lives in
   `~/Library/Application Support/ContaAutonomo`. Apple Silicon only, not
   signed by Apple (System Settings → Privacy & Security → Open Anyway the
   first time). The workflow *Desktop (macOS)* builds the zip; see

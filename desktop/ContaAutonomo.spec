@@ -63,7 +63,8 @@ hiddenimports = python_modules('contaautonomo') + python_modules('modules')
 for package in ('limits', 'sqlalchemy.dialects.sqlite', 'waitress'):
     hiddenimports += collect_submodules(package)
 if sys.platform == 'darwin':
-    hiddenimports += ['desktop.macos', 'AppKit', 'Foundation', 'objc', 'PyObjCTools.AppHelper']
+    hiddenimports += ['desktop.macos', 'AppKit', 'Foundation', 'objc', 'PyObjCTools.AppHelper',
+                     'PyObjCTools.MachSignals']
 
 a = Analysis(
     [os.path.join(ROOT, 'desktop', 'main.py')],

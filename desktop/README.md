@@ -19,9 +19,10 @@ Apple, no automatic updates. Docker stays the recommended way to run the app.
 3. The app opens `http://127.0.0.1:47115` in your browser. The first time it
    asks you to create a password, as the Docker version does.
 
-The Dock icon is the app: click it to open the page again. The app's menu
-in the menu bar has **Open in Browser** (⌘O), **Show Data Folder** and
-**Quit** (⌘Q), which stops the app. Opening it a
+While it runs, a **€ icon in the menu bar** (top right of the screen) shows
+the address and has **Open in Browser**, **Show Data Folder** and **Quit**,
+which stops the app. The Dock icon opens the page again when clicked, and the
+app's menu has the same items (⌘O, ⌘Q). Opening it a
 second time does not start a second copy; it opens the running one.
 
 The app listens on 127.0.0.1 only: other computers on your network cannot
@@ -84,7 +85,7 @@ It prints the address and serves until Ctrl+C.
 |---|---|
 | `main.py` | The program's entry point. |
 | `launcher.py` | Picks the data folder, makes `instance/secret.key` on first run, allows one copy per data folder (`instance/desktop.lock`, address in `instance/desktop.url`), serves the app with waitress on 127.0.0.1 and stops it (scheduler first). Plain Python, tested on every OS in `tests/test_desktop_launcher.py`. |
-| `macos.py` | The Dock icon and menu (PyObjC). The pages open in your browser, not in a window of the app: an embedded macOS web view does not send the login cookie with downloads, so PDFs and backups would fail. |
+| `macos.py` | The Dock icon, the app menu and the menu-bar icon (PyObjC); Quit, Ctrl+C and `kill` all stop the server cleanly. The pages open in your browser, not in a window of the app: an embedded macOS web view does not send the login cookie with downloads, so PDFs and backups would fail. |
 | `ContaAutonomo.spec` | The PyInstaller build. `contaautonomo/` and `modules/` ship as files, because modules and invoice templates are loaded from their files at run time. |
 | `build_macos.sh` | Makes the icon, runs PyInstaller, zips the `.app`. |
 
