@@ -1,0 +1,62 @@
+name: Desktop (macOS)
+
+# Builds the trial desktop program (desktop/README.md) on an Apple Silicon
+# runner, checks that the bundle starts and answers, runs the launcher tests,
+# and keeps the zip as a run artifact. Not signed or notarized.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "tests/test_desktop_launcher.py"
+      - ".github/workflows/desktop-macos.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build (arm64)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r requirements.txt -r desktop/requirements-macos.txt
+          pip install -r requirements-dev.txt
+
+      - name: Launcher tests
+        run: pytest -q tests/test_desktop_launcher.py
+
+      - name: Build
+        run: desktop/build_macos.sh
+
+      - name: The bundle starts and answers
+        run: |
+          DATA=$(mktemp -d)
+          CONTAAUTONOMO_DATA_DIR="$DATA" \
+            dist/desktop/ContaAutonomo.app/Contents/MacOS/ContaAutonomo --headless > url.txt &
+          for _ in $(seq 1 120); do [ -s url.txt ] && break; sleep 0.5; done
+          URL=$(head -1 url.txt)
+          test -n "$URL"
+          curl -fsS "$URL/health"
+          curl -fsS -o /dev/null "$URL/setup"
+          kill -TERM %1
+          wait %1
+          if grep -E " ERROR|Traceback" "$DATA/logs/desktop.log"; then exit 1; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ContaAutonomo-macos-arm64
+          path: dist/desktop/ContaAutonomo-macos-arm64.zip
+          retention-days: 14
+          if-no-files-found: error

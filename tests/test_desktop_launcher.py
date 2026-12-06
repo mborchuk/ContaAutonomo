@@ -1,0 +1,152 @@
+"""The desktop launcher (desktop/launcher.py): data folder, secret key, one
+copy at a time, port choice, and a real start and stop of `python -m
+desktop.main --headless`. The macOS Dock part (desktop/macos.py) needs a
+screen session and is not imported here."""
+import os
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import time
+import urllib.request
+
+import pytest
+
+from desktop import launcher
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+# --- Data folder ------------------------------------------------------------- #
+
+def test_default_data_dir_macos():
+    assert launcher.default_data_dir('darwin', {}, '/Users/u') == \
+        '/Users/u/Library/Application Support/ContaAutonomo'
+
+
+def test_default_data_dir_windows_uses_appdata():
+    path = launcher.default_data_dir('win32', {'APPDATA': r'C:\Users\u\AppData\Roaming'},
+                                     r'C:\Users\u')
+    assert path == os.path.join(r'C:\Users\u\AppData\Roaming', 'ContaAutonomo')
+
+
+def test_default_data_dir_linux_follows_xdg():
+    assert launcher.default_data_dir('linux', {}, '/home/u') == \
+        '/home/u/.local/share/contaautonomo'
+    assert launcher.default_data_dir('linux', {'XDG_DATA_HOME': '/data'}, '/home/u') == \
+        '/data/contaautonomo'
+
+
+def test_data_dir_variable_wins(tmp_path):
+    assert launcher.data_dir({'CONTAAUTONOMO_DATA_DIR': str(tmp_path)}) == str(tmp_path)
+
+
+# --- Secret key -------------------------------------------------------------- #
+
+def test_secret_key_is_made_once_owner_only(tmp_path):
+    instance = tmp_path / 'instance'
+    key = launcher.ensure_secret_key(str(instance))
+    path = instance / launcher.SECRET_KEY_FILE
+    assert len(key) == 64
+    if os.name != 'nt':
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert launcher.ensure_secret_key(str(instance)) == key
+
+
+def test_short_secret_key_is_refused(tmp_path):
+    (tmp_path / launcher.SECRET_KEY_FILE).write_text('short\n')
+    with pytest.raises(RuntimeError):
+        launcher.ensure_secret_key(str(tmp_path))
+
+
+def test_prepare_environment_keeps_values_already_set(tmp_path):
+    env = {'SECRET_KEY': 'k' * 40, 'FLASK_DEBUG': '1', 'FLASK_ENV': 'development'}
+    instance = launcher.prepare_environment(str(tmp_path), env)
+    assert env['SECRET_KEY'] == 'k' * 40
+    assert env['CONTAAUTONOMO_DATA_DIR'] == str(tmp_path)
+    assert env['FLASK_DEBUG'] == '0' and 'FLASK_ENV' not in env
+    assert not os.path.exists(os.path.join(instance, launcher.SECRET_KEY_FILE))
+
+
+def test_prepare_environment_makes_the_key(tmp_path):
+    env = {}
+    launcher.prepare_environment(str(tmp_path), env)
+    assert len(env['SECRET_KEY']) == 64
+
+
+# --- One copy at a time ------------------------------------------------------- #
+
+def test_second_copy_finds_the_first(tmp_path):
+    first, second = launcher.SingleInstance(str(tmp_path)), launcher.SingleInstance(str(tmp_path))
+    assert first.acquire()
+    first.publish('http://127.0.0.1:47115')
+    assert not second.acquire()
+    assert second.running_url() == 'http://127.0.0.1:47115'
+    first.release()
+    assert second.running_url() is None
+    assert second.acquire()
+    second.release()
+
+
+# --- Port --------------------------------------------------------------------- #
+
+def test_pick_port_prefers_the_given_port():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        free = s.getsockname()[1]
+    assert launcher.pick_port(free) == free
+
+
+def test_pick_port_falls_back_when_taken():
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        s.listen()
+        taken = s.getsockname()[1]
+        port = launcher.pick_port(taken)
+    assert port != taken and port > 0
+
+
+# --- A real start and stop ---------------------------------------------------- #
+
+def test_headless_start_serves_and_stops(tmp_path):
+    pytest.importorskip('waitress')
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    env = {k: v for k, v in os.environ.items()
+           if k not in ('SECRET_KEY', 'FLASK_DEBUG', 'DATABASE_URL', 'VERIFACTU_KEY',
+                        'CREDENTIALS_KEY')}
+    env['CONTAAUTONOMO_DATA_DIR'] = str(tmp_path)
+    proc = subprocess.Popen([sys.executable, '-m', 'desktop.main', '--headless',
+                             '--port', str(port)],
+                            cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True)
+    try:
+        url = proc.stdout.readline().strip()
+        assert url == f'http://127.0.0.1:{port}'
+        with urllib.request.urlopen(url + '/health', timeout=10) as r:
+            assert r.status == 200
+        url_file = tmp_path / 'instance' / launcher.URL_FILE
+        assert url_file.read_text().strip() == url
+        assert (tmp_path / 'instance' / launcher.SECRET_KEY_FILE).exists()
+
+        # A second launch on the same data does not start a server.
+        second = subprocess.run([sys.executable, '-m', 'desktop.main', '--headless'],
+                                cwd=ROOT, env=env, capture_output=True, timeout=60)
+        assert second.returncode == 0
+    finally:
+        proc.send_signal(signal.SIGTERM if os.name != 'nt' else signal.CTRL_BREAK_EVENT)
+        assert proc.wait(30) == 0
+    assert not url_file.exists()
+    # Nothing listens any more (connections of the test may still be in
+    # TIME_WAIT, so a plain bind would not tell).
+    deadline = time.monotonic() + 5
+    while True:
+        with socket.socket() as s:
+            if s.connect_ex(('127.0.0.1', port)) != 0:
+                break
+        assert time.monotonic() < deadline, 'the server still answers'
+        time.sleep(0.2)
+    log = (tmp_path / 'logs' / 'desktop.log').read_text(encoding='utf-8')
+    assert 'is running at' in log and 'stopped' in log

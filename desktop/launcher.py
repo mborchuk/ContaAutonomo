@@ -1,0 +1,319 @@
+"""
+ContaAutónomo as a program you double-click (desktop build, see desktop/README.md).
+
+The launcher does what a server operator does by hand: it picks the data
+folder, creates the secret key on first run, starts the app on this computer
+only (127.0.0.1) with waitress, and opens it in the user's own browser. On
+macOS the program has a Dock icon (macos.py): clicking it opens the browser
+again, and Quit stops the server. Elsewhere, and with --headless, it runs until
+it is stopped (Ctrl+C or a termination signal).
+
+The web app itself is unchanged: the same pages, downloads and uploads as in a
+browser today. Everything here that does not need the GUI is plain Python, so
+tests/test_desktop_launcher.py runs it on any OS.
+"""
+import argparse
+import logging
+import os
+import secrets
+import signal
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import webbrowser
+
+APP_NAME = 'ContaAutonomo'
+HOST = '127.0.0.1'                 # never reachable from other computers
+PREFERRED_PORT = 47115             # stable, so a bookmark keeps working
+SECRET_KEY_FILE = 'secret.key'
+LOCK_FILE = 'desktop.lock'
+URL_FILE = 'desktop.url'
+READY_TIMEOUT = 60                 # seconds for the app to answer /health
+
+logger = logging.getLogger('desktop')
+
+
+# --- Where the data lives ---------------------------------------------------- #
+
+def default_data_dir(platform=None, environ=None, home=None):
+    """The usual per-user folder for application data on each OS."""
+    platform = platform or sys.platform
+    environ = os.environ if environ is None else environ
+    home = home or os.path.expanduser('~')
+    if platform == 'darwin':
+        return os.path.join(home, 'Library', 'Application Support', APP_NAME)
+    if platform.startswith('win'):
+        return os.path.join(environ.get('APPDATA') or os.path.join(home, 'AppData', 'Roaming'),
+                            APP_NAME)
+    return os.path.join(environ.get('XDG_DATA_HOME') or os.path.join(home, '.local', 'share'),
+                        APP_NAME.lower())
+
+
+def data_dir(environ=None):
+    """CONTAAUTONOMO_DATA_DIR when set (tests, a second profile), else the
+    per-user folder."""
+    environ = os.environ if environ is None else environ
+    return os.path.abspath(environ.get('CONTAAUTONOMO_DATA_DIR') or default_data_dir())
+
+
+def ensure_secret_key(instance_dir):
+    """The Flask session key, made once and kept in instance/secret.key
+    (owner-only). The other keys (backup, credentials, Verifactu) already
+    fall back to their own files in instance/ when no variable is set."""
+    os.makedirs(instance_dir, mode=0o700, exist_ok=True)
+    path = os.path.join(instance_dir, SECRET_KEY_FILE)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        with open(path, encoding='ascii') as f:
+            key = f.read().strip()
+        if len(key) >= 32:
+            return key
+        raise RuntimeError(f'{path} does not hold a usable key; move it away to make a new one')
+    key = secrets.token_hex(32)
+    with os.fdopen(fd, 'w', encoding='ascii') as f:
+        f.write(key + '\n')
+    return key
+
+
+def prepare_environment(folder, environ=None):
+    """Set what the app reads when it is imported: the data folder, the
+    secret key, production mode. Values already set are kept."""
+    environ = os.environ if environ is None else environ
+    instance = os.path.join(folder, 'instance')
+    environ.setdefault('CONTAAUTONOMO_DATA_DIR', folder)
+    if not environ.get('SECRET_KEY'):
+        environ['SECRET_KEY'] = ensure_secret_key(instance)
+    environ['FLASK_DEBUG'] = '0'
+    environ.pop('FLASK_ENV', None)
+    return instance
+
+
+# --- One copy at a time ------------------------------------------------------- #
+
+class SingleInstance:
+    """An exclusive lock on instance/desktop.lock. A second launch finds it
+    taken, reads the running copy's address from instance/desktop.url and
+    opens it instead of starting another server on the same data."""
+
+    def __init__(self, instance_dir):
+        self.lock_path = os.path.join(instance_dir, LOCK_FILE)
+        self.url_path = os.path.join(instance_dir, URL_FILE)
+        self._file = None
+
+    def acquire(self):
+        os.makedirs(os.path.dirname(self.lock_path), mode=0o700, exist_ok=True)
+        f = open(self.lock_path, 'a+')
+        try:
+            _lock(f)
+        except OSError:
+            f.close()
+            return False
+        self._file = f
+        return True
+
+    def running_url(self):
+        try:
+            with open(self.url_path, encoding='utf-8') as f:
+                return f.read().strip() or None
+        except FileNotFoundError:
+            return None
+
+    def publish(self, url):
+        with open(self.url_path, 'w', encoding='utf-8') as f:
+            f.write(url + '\n')
+
+    def release(self):
+        if self._file is None:
+            return
+        try:
+            os.remove(self.url_path)
+        except FileNotFoundError:
+            pass
+        _unlock(self._file)
+        self._file.close()
+        self._file = None
+
+
+def _lock(f):
+    if os.name == 'nt':
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock(f):
+    if os.name == 'nt':
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(f, fcntl.LOCK_UN)
+
+
+# --- The server --------------------------------------------------------------- #
+
+def pick_port(preferred=PREFERRED_PORT, host=HOST):
+    """The preferred port when it is free, else one the OS gives."""
+    for port in (preferred, 0):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind((host, port))
+            except OSError:
+                continue
+            return s.getsockname()[1]
+    raise RuntimeError('no free port on 127.0.0.1')
+
+
+class Server:
+    """waitress serving the app on 127.0.0.1 in a background thread. waitress
+    has no stop call, so its event loop runs in short steps that check a
+    flag; the same thread then closes the socket and the worker threads."""
+
+    def __init__(self, wsgi_app, port, host=HOST, threads=8):
+        from waitress import create_server
+        self.url = f'http://{host}:{port}'
+        self._server = create_server(wsgi_app, host=host, port=port, threads=threads,
+                                     ident='ContaAutonomo')
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._serve, name='waitress', daemon=True)
+
+    def _serve(self):
+        srv = self._server
+        try:
+            while not self._stop.is_set():
+                srv.asyncore.loop(timeout=0.5, map=srv._map, count=1,
+                                  use_poll=srv.adj.asyncore_use_poll)
+        finally:
+            srv.close()
+            srv.task_dispatcher.shutdown()
+
+    def start(self):
+        self._thread.start()
+        return self
+
+    def wait_until_ready(self, timeout=READY_TIMEOUT):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                with urllib.request.urlopen(self.url + '/health', timeout=2) as r:
+                    if r.status == 200:
+                        return True
+            except (urllib.error.URLError, OSError):
+                pass
+            time.sleep(0.2)
+        return False
+
+    def stop(self, timeout=10):
+        self._stop.set()
+        self._thread.join(timeout)
+
+
+# --- Start and stop ------------------------------------------------------------ #
+
+def _log_file_handler(folder):
+    """logs/desktop.log: what a double-clicked program has instead of a
+    terminal. Attached to the root logger again after the app is imported,
+    because the app sets up its own logging then (web.py)."""
+    logs = os.path.join(folder, 'logs')
+    os.makedirs(logs, exist_ok=True)
+    handler = logging.FileHandler(os.path.join(logs, 'desktop.log'), encoding='utf-8')
+    handler.setFormatter(logging.Formatter('%(asctime)s [%(name)s] %(levelname)s: %(message)s'))
+    return handler
+
+
+def _attach(handler):
+    root = logging.getLogger()
+    if handler not in root.handlers:
+        root.addHandler(handler)
+    if root.level > logging.INFO or root.level == logging.NOTSET:
+        root.setLevel(logging.INFO)
+
+
+def _wait_for_signal():
+    stop = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    while not stop.wait(1):
+        pass
+
+
+def _open(url):
+    try:
+        webbrowser.open(url)
+    except Exception:
+        logger.warning('Could not open the browser; go to %s', url, exc_info=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='ContaAutonomo')
+    parser.add_argument('--headless', action='store_true',
+                        help='serve only: no browser, no Dock icon (tests, CI)')
+    parser.add_argument('--no-browser', action='store_true',
+                        help='do not open the browser at start')
+    parser.add_argument('--port', type=int, default=PREFERRED_PORT)
+    args, _unknown = parser.parse_known_args(argv)   # macOS may pass -psn_…
+
+    folder = data_dir()
+    log_file = _log_file_handler(folder)
+    _attach(log_file)
+    instance = prepare_environment(folder)
+    single = SingleInstance(instance)
+    if not single.acquire():
+        url = single.running_url()
+        logger.info('Already running at %s; opening it', url)
+        if url and not args.headless:
+            _open(url)
+        return 0 if url else 1
+
+    server = None
+    stopped = threading.Event()
+
+    def stop():
+        """Once: the scheduler first (no new job mid-exit), then the server."""
+        if stopped.is_set():
+            return
+        stopped.set()
+        try:
+            from contaautonomo.app import shutdown
+            shutdown()
+        except Exception:
+            logger.warning('Stopping the scheduler failed', exc_info=True)
+        if server is not None:
+            server.stop()
+        single.release()
+        logger.info('ContaAutónomo stopped')
+
+    try:
+        # Imported only now: the app reads the environment set above.
+        from contaautonomo.app import app, bootstrap
+        _attach(log_file)
+        bootstrap()
+        server = Server(app, pick_port(args.port)).start()
+        if not server.wait_until_ready():
+            logger.error('The app did not answer at %s', server.url)
+            return 1
+        single.publish(server.url)
+        logger.info('ContaAutónomo is running at %s (data: %s)', server.url, folder)
+        print(server.url, flush=True)
+
+        if args.headless:
+            _wait_for_signal()
+        elif sys.platform == 'darwin':
+            from desktop import macos
+            macos.run(server.url, folder, open_at_start=not args.no_browser,
+                      on_quit=stop)
+        else:
+            if not args.no_browser:
+                _open(server.url)
+            _wait_for_signal()
+        return 0
+    finally:
+        stop()
