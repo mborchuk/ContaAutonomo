@@ -173,9 +173,10 @@ The server fills `amount_usd`, `amount_eur`, and `exchange_rate` via
 
 New invoices are always created as `draft`; a `status` other than `draft` in
 the body is rejected with `400`. The status then changes only through the
-lifecycle actions: `POST /api/v1/invoices/{id}/issue` (assigns the next
-sequential number in the series — this replaces `invoice_number` — and
-freezes the fiscal snapshot), then `POST /api/v1/invoices/{id}/mark-paid`.
+lifecycle actions: `POST /api/v1/invoices/{id}/issue` (keeps `invoice_number`,
+replaces only a temporary `RECT-…`/`REC…` number with the next one in the
+series, and freezes the fiscal snapshot), then
+`POST /api/v1/invoices/{id}/mark-paid`.
 
 **Rates** — `GET /api/v1/rates?from=USD&to=EUR&date=2026-03-17`
 

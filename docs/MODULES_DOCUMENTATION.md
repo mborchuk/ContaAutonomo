@@ -97,11 +97,15 @@ Key rules:
   current one is rejected.
 - **Draft** invoices behave like the legacy `pending` status: freely editable
   and deletable. Legacy `pending` invoices keep those semantics unchanged and
-  can be marked paid without issuing (issuing renumbers them).
-- **Issue** is one-way. It assigns the next sequential number for the series
-  (derived from `MAX(sequence_number)`, collision-safe) and freezes the fiscal
-  snapshot, so later edits to the customer or tax settings never change the
-  meaning of an issued invoice.
+  can be marked paid without issuing.
+- **Issue** is one-way. A number filled in on the draft is kept; when it is
+  `<series>-<n>` or `<series>/<n>` (e.g. `2026-11`), `n` becomes its
+  `sequence_number`, unless another invoice of the series already has it. A
+  temporary number the app gave the draft (`RECT-…` from Rectify, `REC…` from
+  a recurring template) is replaced with the next number of the series,
+  `<series>/<NNNN>` (from `MAX(sequence_number)`, collision-safe). Issue also
+  freezes the fiscal snapshot, so later edits to the customer or tax settings
+  never change the meaning of an issued invoice.
 - **Issued, paid and annulled** invoices cannot be edited or deleted —
   enforced in the core routes, in `InvoiceService`, and in the REST API
   (one rule: `constants.invoice_locked`). The only forward transitions are *Mark
