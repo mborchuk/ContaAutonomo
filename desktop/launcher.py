@@ -13,6 +13,7 @@ browser today. Everything here that does not need the GUI is plain Python, so
 tests/test_desktop_launcher.py runs it on any OS.
 """
 import argparse
+import contextlib
 import logging
 import os
 import secrets
@@ -129,10 +130,9 @@ class SingleInstance:
     def release(self):
         if self._file is None:
             return
-        try:
+        # The address file may never have been written (the app did not start).
+        with contextlib.suppress(FileNotFoundError):
             os.remove(self.url_path)
-        except FileNotFoundError:
-            pass
         _unlock(self._file)
         self._file.close()
         self._file = None
@@ -207,7 +207,8 @@ class Server:
                     if r.status == 200:
                         return True
             except (urllib.error.URLError, OSError):
-                pass
+                # Not listening yet, or still starting: ask again until the deadline.
+                logger.debug('Waiting for %s/health', self.url)
             time.sleep(0.2)
         return False
 

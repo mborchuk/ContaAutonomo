@@ -2,10 +2,16 @@ name: Desktop (macOS)
 
 # Builds the trial desktop program (desktop/README.md) on an Apple Silicon
 # runner, checks that the bundle starts and answers, runs the launcher tests,
-# and keeps the zip as a run artifact. Not signed or notarized.
+# and keeps the zip as a run artifact. Not signed or notarized. Runs on
+# pushes to feat/desktop-* branches and on pull requests that touch the build.
 
 on:
   workflow_dispatch:
+  # Every push to a desktop branch builds, so a build is tested before its
+  # pull request is merged (and before the workflow exists on main).
+  push:
+    branches:
+      - "feat/desktop-**"
   pull_request:
     branches: [main]
     paths:
