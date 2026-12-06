@@ -12,6 +12,7 @@ from flask import (Blueprint, request, redirect, url_for,
 from datetime import datetime, date
 from pathlib import Path
 from io import BytesIO
+import contextlib
 import os
 import re
 import json
@@ -123,13 +124,15 @@ def _normalize(rd):
 
 
 def _insert_rows(db, inspector, tname, rows):
-    """Insert backup rows, keeping only the columns the table has now."""
+    """Insert backup rows, keeping only the columns the table has now. Every
+    name in the SQL comes from the database's own schema, never from the
+    backup file."""
     from sqlalchemy import text
     safe_t = _check_name(tname)
-    cols = {c['name'] for c in inspector.get_columns(tname)}
+    cols = [_check_name(c['name']) for c in inspector.get_columns(tname)]
     for rd in rows:
         _normalize(rd)
-        row_cols = [_check_name(c) for c in rd if c in cols]
+        row_cols = [c for c in cols if c in rd]
         if not row_cols:
             continue
         placeholders = ', '.join(f':{c}' for c in row_cols)
@@ -161,16 +164,20 @@ def _missing_columns(inspector, tname, rows):
 
 def _update_columns(db, inspector, tname, entry):
     """Write the waiting column values whose columns exist now. Returns
-    (what still waits, or None; whether anything was written)."""
+    (what still waits, or None; whether anything was written). Every name in
+    the SQL comes from the database's own schema."""
     from sqlalchemy import text
     safe_t = _check_name(tname)
-    cols = {c['name'] for c in inspector.get_columns(tname)}
-    key = [_check_name(k) for k in entry['key']]
+    cols = [_check_name(c['name']) for c in inspector.get_columns(tname)]
+    key = [_check_name(k) for k in
+           inspector.get_pk_constraint(tname).get('constrained_columns') or []]
+    if not key or key != list(entry.get('key') or []):
+        return entry, False     # the table's key changed: the rows cannot be matched
     where = ' AND '.join(f'"{k}" = :{k}' for k in key)
     still, wrote = [], False
     for rd in entry['rows']:
         _normalize(rd)
-        ready = [_check_name(c) for c in rd if c not in key and c in cols]
+        ready = [c for c in cols if c not in key and c in rd]
         if ready:
             sets = ', '.join(f'"{c}" = :{c}' for c in ready)
             db.session.execute(text(f'UPDATE "{safe_t}" SET {sets} WHERE {where}'),
@@ -762,10 +769,8 @@ class BackupModule(BaseModule):
         like the database: they are the user's data."""
         path = self._pending_path()
         if not tables and not columns:
-            try:
-                os.remove(path)
-            except FileNotFoundError:
-                pass
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)     # nothing waits: no file
             return
         os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
         tmp = path + '.tmp'
