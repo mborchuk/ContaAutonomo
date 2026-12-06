@@ -123,9 +123,9 @@ FLASK_DEBUG=1 python -m contaautonomo.app
 
 Open [http://127.0.0.1:5000](http://127.0.0.1:5000). For tests and development dependencies, see the Makefile and `requirements-dev.txt`.
 
-### Desktop program (macOS, trial)
+### Desktop program (macOS)
 
-A double-click program for Apple Silicon Macs, without Docker: it runs the app on your computer only and opens it in your browser. It is a trial build, not signed by Apple. How to build and use it, and where it keeps your data: [desktop/README.md](desktop/README.md).
+A double-click program for Apple Silicon Macs, without Docker: it runs the app on your computer only and opens it in your browser. Releases carry a signed DMG once the project's Apple signing is set up: download it from [Releases](https://github.com/mborchuk/ContaAutonomo/releases), drag the app to Applications and open it. How it works, where it keeps your data and how to build it: [desktop/README.md](desktop/README.md).
 
 ### Environment Variables
 

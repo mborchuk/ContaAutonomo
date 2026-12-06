@@ -12,10 +12,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   it again, a menu-bar icon shows the address and has the same menu, and
   Quit stops it. Data lives in
   `~/Library/Application Support/ContaAutonomo`, with `contaautonomo.env`
-  for what Docker sets in `.env` (e.g. `AI_PARSER_ALLOW_CLI=1`). Apple Silicon only, not
-  signed by Apple (System Settings → Privacy & Security → Open Anyway the
-  first time). The workflow *Desktop (macOS)* builds the zip; see
-  `desktop/README.md`.
+  for what Docker sets in `.env` (e.g. `AI_PARSER_ALLOW_CLI=1`). Apple
+  Silicon. Installed from a DMG (drag to Applications). The workflow
+  *Desktop (macOS)* builds it; with the project's Apple Developer ID secrets
+  it signs and notarizes it and attaches it to each published release, so
+  users open it without warnings. See `desktop/README.md`.
 - **Calendar module.** One month view (Calendar in the menu) of the dates
   modules offer, with an agenda, a filter per source and a link to each
   event's page. The Fiscal Calendar adds the last filing day of each form you

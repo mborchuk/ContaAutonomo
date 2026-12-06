@@ -85,6 +85,12 @@ exe = EXE(
     console=False,
     argv_emulation=False,
     target_arch=None,
+    # A Developer ID ("Developer ID Application: Name (TEAMID)") signs every
+    # file with the hardened runtime and a timestamp, as notarization needs;
+    # the .app inherits it. Unset: ad-hoc signature (local and trial builds).
+    # No entitlements: the app passes its checks under the hardened runtime
+    # without any (desktop/README.md).
+    codesign_identity=os.environ.get('CODESIGN_IDENTITY') or None,
 )
 coll = COLLECT(exe, a.binaries, a.datas, name=APP_NAME)
 

@@ -1,9 +1,22 @@
 name: Desktop (macOS)
 
-# Builds the trial desktop program (desktop/README.md) on an Apple Silicon
-# runner, checks that the bundle starts and answers, runs the launcher tests,
-# and keeps the zip as a run artifact. Not signed or notarized. Runs on
-# pushes to feat/desktop-* branches and on pull requests that touch the build.
+# Builds the desktop program (desktop/README.md) on an Apple Silicon runner:
+# launcher tests, the .app, a DMG and a zip, then checks that the app starts
+# and answers. With the Apple secrets below the build is signed with the
+# Developer ID and notarized, so users open it without warnings; without them
+# it is signed ad hoc (a trial build: macOS asks to "Open Anyway").
+#
+# Runs on pushes to feat/desktop-* branches, on pull requests that touch the
+# build, by hand, and when a release is published: a notarized DMG and zip
+# are then attached to that release.
+#
+# Secrets (Settings → Secrets and variables → Actions; desktop/README.md):
+#   MACOS_CERTIFICATE_P12_BASE64  Developer ID Application certificate + key, .p12, base64
+#   MACOS_CERTIFICATE_PASSWORD    the .p12 password
+#   MACOS_SIGNING_IDENTITY        "Developer ID Application: Name (TEAMID)"
+#   NOTARY_KEY_P8_BASE64          App Store Connect API key, .p8, base64
+#   NOTARY_KEY_ID                 its key id
+#   NOTARY_ISSUER_ID              its issuer id
 
 on:
   workflow_dispatch:
@@ -18,6 +31,8 @@ on:
       - "desktop/**"
       - "tests/test_desktop_launcher.py"
       - ".github/workflows/desktop-macos.yml"
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -26,7 +41,11 @@ jobs:
   build:
     name: build (arm64)
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    outputs:
+      notarized: ${{ steps.signing.outputs.notarized }}
+    env:
+      HAS_SIGNING: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 != '' && secrets.NOTARY_KEY_P8_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -43,10 +62,42 @@ jobs:
       - name: Launcher tests
         run: pytest -q tests/test_desktop_launcher.py
 
-      - name: Build
-        run: desktop/build_macos.sh
+      - name: Signing certificate and notary key
+        id: signing
+        if: env.HAS_SIGNING == 'true'
+        env:
+          P12: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          P8: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 24)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -f pkcs12 \
+            -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          read -r -a SEARCH <<< "$(security list-keychains -d user | tr -d '"' | xargs)"
+          security list-keychains -d user -s "$KEYCHAIN" "${SEARCH[@]}"
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "$P8" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          echo "notarized=true" >> "$GITHUB_OUTPUT"
 
-      - name: The bundle starts and answers
+      - name: Build
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+          CODESIGN_IDENTITY: ${{ env.HAS_SIGNING == 'true' && secrets.MACOS_SIGNING_IDENTITY || '' }}
+          NOTARY_KEY_PATH: ${{ env.HAS_SIGNING == 'true' && format('{0}/notary.p8', runner.temp) || '' }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          # A release v2.2.0 builds version 2.2.0; other runs keep the spec's default.
+          if [ -n "$RELEASE_TAG" ]; then export CONTAAUTONOMO_VERSION="${RELEASE_TAG#v}"; fi
+          desktop/build_macos.sh
+
+      - name: The app starts and answers
         run: |
           DATA=$(mktemp -d)
           CONTAAUTONOMO_DATA_DIR="$DATA" \
@@ -60,9 +111,38 @@ jobs:
           wait %1
           if grep -E " ERROR|Traceback" "$DATA/logs/desktop.log"; then exit 1; fi
 
+      - name: Remove the signing keychain and key
+        if: always() && steps.signing.outcome == 'success'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/notary.p8"
+
       - uses: actions/upload-artifact@v7
         with:
           name: ContaAutonomo-macos-arm64
-          path: dist/desktop/ContaAutonomo-macos-arm64.zip
+          path: |
+            dist/desktop/ContaAutonomo-macos-arm64.dmg
+            dist/desktop/ContaAutonomo-macos-arm64.zip
           retention-days: 14
           if-no-files-found: error
+
+  # Only a notarized build goes on a release: an ad-hoc one would greet users
+  # with "could not verify" and a blocked download.
+  release:
+    name: attach to the release
+    needs: build
+    if: github.event_name == 'release' && needs.build.outputs.notarized == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ContaAutonomo-macos-arm64
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$TAG" ContaAutonomo-macos-arm64.dmg ContaAutonomo-macos-arm64.zip \
+            --repo "$GITHUB_REPOSITORY" --clobber

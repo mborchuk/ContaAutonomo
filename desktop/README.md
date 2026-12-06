@@ -1,22 +1,27 @@
-# ContaAutónomo as a desktop program (trial: macOS)
+# ContaAutónomo as a desktop program (macOS)
 
 The same app as the Docker image, packaged as a program you double-click:
 no Python, Docker or terminal needed. It runs on this computer only and opens
 in your own browser (Safari, Chrome, Firefox…), so downloads, uploads and
 printing work as they do today.
 
-**Status: trial build.** macOS on Apple Silicon (arm64) only, not signed by
-Apple, no automatic updates. Docker stays the recommended way to run the app.
+**Status:** macOS on Apple Silicon (arm64), no automatic updates. A release
+build is signed with the project's Apple Developer ID and notarized by Apple
+once the signing secrets are set (see *Signed releases*); until then builds
+are trial builds that macOS asks to confirm.
 
 ## Using it
 
-1. Unzip `ContaAutonomo-macos-arm64.zip` and move `ContaAutonomo.app` to
-   *Applications*.
-2. Open it. The first time, macOS refuses it, because the app is not signed
-   with an Apple Developer ID: open **System Settings → Privacy & Security**,
-   scroll to *"ContaAutonomo" was blocked*, click **Open Anyway** and confirm.
-   This is needed once per new version.
-3. The app opens `http://127.0.0.1:47115` in your browser. The first time it
+1. Download `ContaAutonomo-macos-arm64.dmg` from the project's
+   [Releases](https://github.com/mborchuk/ContaAutonomo/releases) page.
+2. Open it and drag **ContaAutonomo** onto **Applications**.
+3. Open ContaAutonomo from Applications. A release build opens like any app
+   from the internet (macOS asks once whether to open it).
+   A trial build (from a workflow run, not a release) is not notarized: macOS
+   says it "could not verify" the app and Chrome may block the download. To
+   open it anyway: **System Settings → Privacy & Security**, *"ContaAutonomo"
+   was blocked*, **Open Anyway**.
+4. The app opens `http://127.0.0.1:47115` in your browser. The first time it
    asks you to create a password, as the Docker version does.
 
 While it runs, a **€ icon in the menu bar** (top right of the screen) shows
@@ -82,10 +87,50 @@ pip install --require-hashes -r requirements.txt -r desktop/requirements-macos.t
 desktop/build_macos.sh
 ```
 
-The result is `dist/desktop/ContaAutonomo.app` and
-`dist/desktop/ContaAutonomo-macos-<arch>.zip` (built for the Mac's own
-architecture). The workflow *Desktop (macOS)* builds the same zip on GitHub
-and keeps it as a run artifact.
+The result, for the Mac's own architecture, is `dist/desktop/ContaAutonomo.app`,
+`ContaAutonomo-macos-<arch>.dmg` (what users download) and
+`ContaAutonomo-macos-<arch>.zip`. Set `CODESIGN_IDENTITY` (and the
+`NOTARY_*` variables, see the script's header) to sign and notarize; without
+them the build is signed ad hoc. The workflow *Desktop (macOS)* builds the
+same files on GitHub and keeps them as run artifacts.
+
+## Signed releases
+
+A build users can open without warnings is signed with a **Developer ID**
+and **notarized** (checked by Apple). The workflow does both when its
+secrets are set, and when a release is published on GitHub it attaches the
+notarized DMG and zip to it. Without the secrets nothing is attached to a
+release. One-time set-up by the project owner:
+
+1. Join the [Apple Developer Program](https://developer.apple.com/programs/)
+   (99 USD a year).
+2. Create a **Developer ID Application** certificate (Xcode → Settings →
+   Accounts → Manage Certificates → + → Developer ID Application). In
+   Keychain Access, export it with its private key as a `.p12` file with a
+   password. `security find-identity -v -p codesigning` shows its name,
+   `Developer ID Application: Name (TEAMID)`.
+3. In App Store Connect → Users and Access → Integrations → App Store
+   Connect API, create a team key with the *Developer* role and download the
+   `.p8` file (possible only once). Note its key id and the issuer id.
+4. Add the repository secrets (Settings → Secrets and variables → Actions),
+   for example with the GitHub CLI:
+
+   ```bash
+   base64 -i DeveloperID.p12 | gh secret set MACOS_CERTIFICATE_P12_BASE64
+   gh secret set MACOS_CERTIFICATE_PASSWORD
+   gh secret set MACOS_SIGNING_IDENTITY
+   base64 -i AuthKey_XXXXXXXXXX.p8 | gh secret set NOTARY_KEY_P8_BASE64
+   gh secret set NOTARY_KEY_ID
+   gh secret set NOTARY_ISSUER_ID
+   ```
+
+5. Run the workflow by hand (Actions → Desktop (macOS) → Run workflow) and
+   check that it passes: the app is signed with the hardened runtime,
+   notarized, stapled, and then started. From then on, publishing a release
+   adds the DMG to it.
+
+The app needs no entitlements: it passes its checks under the hardened
+runtime without any (tested with an ad-hoc hardened-runtime signature).
 
 `desktop/requirements-desktop.in` lists the build tools (PyInstaller,
 waitress, PyObjC); recompile `desktop/requirements-macos.txt` with the
@@ -107,18 +152,17 @@ It prints the address and serves until Ctrl+C.
 | `launcher.py` | Picks the data folder, reads `contaautonomo.env`, adds the user's program folders to `PATH`, makes `instance/secret.key` on first run, allows one copy per data folder (`instance/desktop.lock`, address in `instance/desktop.url`), serves the app with waitress on 127.0.0.1 and stops it (scheduler first). Plain Python, tested on every OS in `tests/test_desktop_launcher.py`. |
 | `macos.py` | The Dock icon, the app menu and the menu-bar icon (PyObjC); Quit, Ctrl+C and `kill` all stop the server cleanly. The pages open in your browser, not in a window of the app: an embedded macOS web view does not send the login cookie with downloads, so PDFs and backups would fail. |
 | `ContaAutonomo.spec` | The PyInstaller build. `contaautonomo/` and `modules/` ship as files, because modules and invoice templates are loaded from their files at run time. |
-| `build_macos.sh` | Makes the icon, runs PyInstaller, zips the `.app`. |
+| `build_macos.sh` | Makes the icon, runs PyInstaller, makes the DMG and the zip; signs, notarizes and staples when the Apple credentials are set. |
 
-## Limits of the trial
+## Limits
 
-- **Not signed or notarized.** Users see the Gatekeeper warning above.
-  Signing needs an Apple Developer Program membership (99 USD a year), a
-  Developer ID certificate in CI and a notarization step.
+- **Signed only with the Apple secrets.** Until they are set (see *Signed
+  releases*), every build is a trial build with the warnings above.
 - **arm64 only.** Intel Macs need a build on an Intel runner (or a universal2
   Python and libraries).
 - **No automatic updates.** A new version is a new download; the data folder
   stays.
-- **Size:** about 250 MB installed, about 100 MB zipped (Python and every
+- **Size:** about 250 MB installed, about 100 MB to download (Python and every
   library the modules use).
 - **Moving from Docker** is not covered yet. The data folder has the same
   layout as a Docker installation, but the keys there come from `.env`;
