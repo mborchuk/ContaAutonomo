@@ -12,6 +12,7 @@ from flask import (Blueprint, request, redirect, url_for,
 from datetime import datetime, date
 from pathlib import Path
 from io import BytesIO
+import contextlib
 import os
 import re
 import json
@@ -64,6 +65,138 @@ def _sanitize_for_log(value, max_length=200):
     if len(cleaned) > max_length:
         cleaned = cleaned[:max_length] + '…'
     return cleaned
+
+
+_SAFE_NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+# Rows of tables, and values of columns, that did not exist at the restore.
+PENDING_FILE = 'restore_pending.json'
+# Columns stored as text by SQLite whose restored values are normalised.
+_DATE_FIELDS = {'invoice_date', 'due_date', 'expense_date'}
+_DATETIME_FIELDS = {'created_at', 'updated_at'}
+
+
+def _check_name(name):
+    """Validate an identifier before it goes into SQL."""
+    if not _SAFE_NAME.match(name):
+        raise ValueError(f'Invalid identifier: {name!r}')
+    return name
+
+
+def _fk_order(inspector, names):
+    """`names` with every table after the tables it references."""
+    names = set(names)
+    deps = {t: {fk.get('referred_table') for fk in inspector.get_foreign_keys(t)
+                if fk.get('referred_table') not in (None, t)}
+            for t in names}
+    ordered, visited = [], set()
+
+    def visit(t):
+        if t in visited or t not in deps:
+            return
+        visited.add(t)
+        for dep in deps[t]:
+            visit(dep)
+        ordered.append(t)
+
+    for t in sorted(names):
+        visit(t)
+    return ordered
+
+
+def _normalize(rd):
+    """Normalize date and datetime fields to the text form SQLite stores (what
+    the deprecated sqlite3 default adapters produced: isoformat() /
+    isoformat(' '))."""
+    for k, v in list(rd.items()):
+        if v and k in _DATE_FIELDS:
+            try:
+                rd[k] = datetime.fromisoformat(v).date().isoformat()
+            except (ValueError, TypeError) as exc:
+                logger.debug("Skipping invalid date value for key '%s': %r (%s)",
+                             _sanitize_for_log(k), _sanitize_for_log(repr(v)), exc)
+        elif v and k in _DATETIME_FIELDS:
+            try:
+                rd[k] = datetime.fromisoformat(v).isoformat(' ')
+            except (ValueError, TypeError) as exc:
+                logger.debug("Skipping invalid datetime value for key [%s]: %r (%s)",
+                             _sanitize_for_log(k), _sanitize_for_log(repr(v)), exc)
+    return rd
+
+
+def _insert_rows(db, inspector, tname, rows):
+    """Insert backup rows, keeping only the columns the table has now. Every
+    name in the SQL comes from the database's own schema, never from the
+    backup file."""
+    from sqlalchemy import text
+    safe_t = _check_name(tname)
+    cols = [_check_name(c['name']) for c in inspector.get_columns(tname)]
+    for rd in rows:
+        _normalize(rd)
+        row_cols = [c for c in cols if c in rd]
+        if not row_cols:
+            continue
+        placeholders = ', '.join(f':{c}' for c in row_cols)
+        col_names = ', '.join(f'"{c}"' for c in row_cols)
+        db.session.execute(text(f'INSERT INTO "{safe_t}" ({col_names}) VALUES ({placeholders})'),
+                           {c: rd[c] for c in row_cols})
+
+
+def _missing_columns(inspector, tname, rows):
+    """The backup values of columns `tname` does not have yet (a module adds
+    them to a core table when it loads, e.g. the tax forms' read figures),
+    keyed by the primary key: {'key': [pk], 'rows': [{pk..., col: value}]}.
+    None when nothing is missing or the rows cannot be matched again."""
+    cols = {c['name'] for c in inspector.get_columns(tname)}
+    missing = sorted({k for rd in rows if isinstance(rd, dict) for k in rd} - cols)
+    missing = [c for c in missing if _SAFE_NAME.match(c)]
+    key = inspector.get_pk_constraint(tname).get('constrained_columns') or []
+    if not missing or not key:
+        return None
+    kept = []
+    for rd in rows:
+        if not isinstance(rd, dict) or any(rd.get(k) is None for k in key):
+            continue
+        values = {c: rd[c] for c in missing if c in rd}
+        if values:
+            kept.append({**{k: rd[k] for k in key}, **values})
+    return {'key': key, 'rows': kept} if kept else None
+
+
+def _update_columns(db, inspector, tname, entry):
+    """Write the waiting column values whose columns exist now. Returns
+    (what still waits, or None; whether anything was written). Every name in
+    the SQL comes from the database's own schema."""
+    from sqlalchemy import text
+    safe_t = _check_name(tname)
+    cols = [_check_name(c['name']) for c in inspector.get_columns(tname)]
+    key = [_check_name(k) for k in
+           inspector.get_pk_constraint(tname).get('constrained_columns') or []]
+    if not key or key != list(entry.get('key') or []):
+        return entry, False     # the table's key changed: the rows cannot be matched
+    where = ' AND '.join(f'"{k}" = :{k}' for k in key)
+    still, wrote = [], False
+    for rd in entry['rows']:
+        _normalize(rd)
+        ready = [c for c in cols if c not in key and c in rd]
+        if ready:
+            sets = ', '.join(f'"{c}" = :{c}' for c in ready)
+            db.session.execute(text(f'UPDATE "{safe_t}" SET {sets} WHERE {where}'),
+                               {c: rd[c] for c in key + ready})
+            wrote = True
+        rest = {c: v for c, v in rd.items() if c not in key and c not in cols}
+        if rest:
+            still.append({**{k: rd[k] for k in key}, **rest})
+    return ({'key': entry['key'], 'rows': still} if still else None), wrote
+
+
+def _keep_enabled(db, module_id):
+    """Make sure module_enabled says `module_id` is on."""
+    from sqlalchemy import text
+    done = db.session.execute(text('UPDATE module_enabled SET enabled = 1 WHERE module_id = :m'),
+                              {'m': module_id}).rowcount
+    if not done:
+        db.session.execute(text('INSERT INTO module_enabled (module_id, enabled) VALUES (:m, 1)'),
+                           {'m': module_id})
 
 
 FILE_FOLDERS = ['expenses_files', 'documents_files', 'tax_forms', 'invoices_pdf',
@@ -486,7 +619,6 @@ class BackupModule(BaseModule):
     def _dump_db_json(self):
         """Dump ALL database tables to JSON dynamically (no hardcoded models)."""
         from sqlalchemy import text, inspect as sa_inspect
-        _SAFE_NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
         data = {'version': '2.1', 'created_at': datetime.now().isoformat(),
                 'tables': {}}
         inspector = sa_inspect(self._db.engine)
@@ -559,16 +691,18 @@ class BackupModule(BaseModule):
             return False, f'Error restoring backup: {e}'
 
     def _restore_db_from_json(self, json_data):
-        """Restore database tables from JSON dynamically.
-        Handles foreign key order automatically."""
-        from sqlalchemy import text, inspect as sa_inspect
-        _SAFE_NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+        """Replace the database tables with the backup's rows (parents first).
 
-        def _check_name(name):
-            """Validate identifier against schema and allowed characters."""
-            if not _SAFE_NAME.match(name):
-                raise ValueError(f'Invalid identifier: {name!r}')
-            return name
+        The list of enabled modules is restored when the backup has it, so
+        the same modules load at the restart (the demo data has no such list
+        and leaves the modules as they are). Rows of a table this database
+        does not have yet (its module is off here, e.g. on a new installation)
+        wait in instance/restore_pending.json and are written when the module
+        loads and creates the table (on_modules_loaded), instead of being
+        lost. So do the values of columns a module adds to an existing table
+        (the tax forms' status and read figures): they are written into the
+        restored rows, by primary key, once the module has added the column."""
+        from sqlalchemy import text, inspect as sa_inspect
 
         try:
             tables = json_data.get('tables', json_data)
@@ -582,95 +716,127 @@ class BackupModule(BaseModule):
                 db.session.execute(text(f'DROP TABLE IF EXISTS "{_check_name(name)}"'))
             inspector = sa_inspect(db.session.connection())
             existing = set(inspector.get_table_names())
-            skip = {'backup_config', 'module_enabled'}
+            skip = {'backup_config'}
+            if 'module_enabled' not in tables:
+                skip.add('module_enabled')
 
-            # Build dependency order: tables with FKs come after referenced tables
-            fk_deps = {}
-            for tname in existing:
-                if tname in skip:
-                    continue
-                refs = set()
-                for fk in inspector.get_foreign_keys(tname):
-                    ref = fk.get('referred_table')
-                    if ref and ref != tname:
-                        refs.add(ref)
-                fk_deps[tname] = refs
-
-            # Topological sort for delete (reverse) and insert (forward)
-            ordered = []
-            visited = set()
-
-            def visit(t):
-                if t in visited or t not in fk_deps:
-                    return
-                visited.add(t)
-                for dep in fk_deps.get(t, set()):
-                    visit(dep)
-                ordered.append(t)
-
-            for t in fk_deps:
-                visit(t)
+            ordered = _fk_order(inspector, [t for t in existing if t not in skip])
 
             # Delete in reverse order (children first)
             for tname in reversed(ordered):
-                if tname in tables or tname in existing:
-                    try:
-                        safe_t = _check_name(tname)
-                        db.session.execute(text(f'DELETE FROM "{safe_t}"'))
-                    except Exception as e:
-                        logger.debug('Could not clear table %s: %s', tname, e)
+                try:
+                    db.session.execute(text(f'DELETE FROM "{_check_name(tname)}"'))
+                except Exception as e:
+                    logger.debug('Could not clear table %s: %s', tname, e)
 
             # Insert in forward order (parents first)
-            date_fields = {'invoice_date', 'due_date', 'expense_date'}
-            dt_fields = {'created_at', 'updated_at'}
+            columns = {}
             for tname in ordered:
-                if tname not in tables:
-                    continue
-                safe_t = _check_name(tname)
-                cols = [c['name'] for c in inspector.get_columns(tname)]
-                for rd in tables[tname]:
-                    # Normalize date and datetime fields to the text form
-                    # SQLite stores (what the deprecated sqlite3 default
-                    # adapters produced: isoformat() / isoformat(' ')).
-                    for k, v in list(rd.items()):
-                        if v and k in date_fields:
-                            try:
-                                rd[k] = datetime.fromisoformat(v).date().isoformat()
-                            except (ValueError, TypeError) as exc:
-                                safe_k = _sanitize_for_log(k)
-                                safe_v = _sanitize_for_log(repr(v))
-                                logger.debug(
-                                    "Skipping invalid date value for key '%s': %r (%s)",
-                                    safe_k, safe_v, exc
-                                )
-                        elif v and k in dt_fields:
-                            try:
-                                rd[k] = datetime.fromisoformat(v).isoformat(' ')
-                            except (ValueError, TypeError) as exc:
-                                safe_k = _sanitize_for_log(k)
-                                safe_v = _sanitize_for_log(repr(v))
-                                logger.debug(
-                                    "Skipping invalid datetime value for user key [%s]: %r (%s)",
-                                    safe_k, safe_v, exc
-                                )
-                    # Only insert columns that exist in current schema
-                    row_cols = [_check_name(c) for c in rd if c in cols]
-                    if not row_cols:
-                        continue
-                    placeholders = ', '.join(f':{c}' for c in row_cols)
-                    col_names = ', '.join(f'"{c}"' for c in row_cols)
-                    vals = {c: rd[c] for c in row_cols}
-                    db.session.execute(
-                        text(f'INSERT INTO "{safe_t}" ({col_names}) '
-                             f'VALUES ({placeholders})'), vals)
+                if tname in tables and isinstance(tables[tname], list):
+                    entry = _missing_columns(inspector, tname, tables[tname])
+                    if entry:
+                        columns[tname] = entry
+                    _insert_rows(db, inspector, tname, tables[tname])
 
+            if 'module_enabled' not in skip:
+                # This restore runs in the backup module: keep it on.
+                _keep_enabled(db, self.module_id)
+
+            waiting = {t: rows for t, rows in tables.items()
+                       if t not in existing and t not in skip and rows
+                       and isinstance(rows, list) and _SAFE_NAME.match(t)}
             db.session.commit()
+            self._save_pending(waiting, columns)
+            if waiting or columns:
+                logger.info('Restore: data of %d table(s) waits for its module to load: %s',
+                            len(set(waiting) | set(columns)),
+                            ', '.join(sorted(set(waiting) | set(columns))))
             return True, 'OK'
         except Exception as e:
             db.session.rollback()
             return False, f'DB restore error: {e}'
 
-    # ── encryption ──────────────────────────────────────────────────
+    # --- Rows waiting for their module ----------------------------------- #
+
+    def _pending_path(self):
+        app = self.core.app
+        return (app.config.get('BACKUP_RESTORE_PENDING_FILE')
+                or os.path.join(app.instance_path, PENDING_FILE))
+
+    def _save_pending(self, tables, columns=None):
+        """Write (or, with nothing waiting, remove) the waiting rows and column
+        values. A new restore replaces what an earlier one left. Owner-only,
+        like the database: they are the user's data."""
+        path = self._pending_path()
+        if not tables and not columns:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)     # nothing waits: no file
+            return
+        os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+        tmp = path + '.tmp'
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump({'created_at': datetime.now().isoformat(), 'tables': tables,
+                       'columns': columns or {}}, f, ensure_ascii=False, default=str)
+        os.replace(tmp, path)
+
+    def on_modules_loaded(self):
+        self._apply_pending_restore()
+
+    def _apply_pending_restore(self):
+        """Write the waiting rows and column values into what exists now.
+
+        A module's tables are created, and its columns added, when it loads
+        at start-up (enabling it takes effect at the restart), so a table
+        found here was created in this start and holds at most the rows its
+        module wrote while starting (default settings): they are replaced by
+        the backup's. A waiting column value goes into its restored row by
+        primary key. What belongs to modules still off keeps waiting."""
+        from sqlalchemy import text, inspect as sa_inspect
+
+        path = self._pending_path()
+        if not os.path.exists(path):
+            return
+        try:
+            with open(path, encoding='utf-8') as f:
+                pending = json.load(f)
+            tables = pending.get('tables') or {}
+            columns = pending.get('columns') or {}
+        except (OSError, ValueError, AttributeError) as e:
+            logger.warning('Restore: could not read %s: %s', path, e)
+            return
+        db = self._db
+        try:
+            inspector = sa_inspect(db.session.connection())
+            existing = set(inspector.get_table_names())
+            ready = _fk_order(inspector, [t for t in tables if t in existing])
+            for tname in reversed(ready):
+                db.session.execute(text(f'DELETE FROM "{_check_name(tname)}"'))
+            for tname in ready:
+                _insert_rows(db, inspector, tname, tables[tname])
+            left, done = {}, set(ready)
+            for tname, entry in columns.items():
+                if tname not in existing:
+                    left[tname] = entry
+                    continue
+                rest, wrote = _update_columns(db, inspector, tname, entry)
+                if rest:
+                    left[tname] = rest
+                if wrote:
+                    done.add(tname)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            logger.exception('Restore: writing the waiting data failed; it keeps waiting')
+            return
+        done = sorted(done)
+        for tname in ready:
+            tables.pop(tname)
+        self._save_pending(tables, left)
+        if done:
+            logger.info('Restore: data of %s written from the backup', ', '.join(done))
+            self.log('backup_restore_completed', ', '.join(done), category='backup',
+                     level='warning')
 
     def _encrypt_bytes(self, data, password):
         import hashlib

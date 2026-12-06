@@ -519,6 +519,8 @@ Document management system with categories, tags, multi-file attachments, and ch
 
 Full encrypted backups including DB dump (all tables via SQLAlchemy inspector) and uploaded files. SQLite full-text indexes (virtual tables and their shadow tables, e.g. `document_text_fts`) are derived data: left out of the dump and dropped by a restore, so the owning module rebuilds them on the next start.
 
+A restore replaces every table this installation has with the backup's rows (parents first) and brings back the list of enabled modules (`module_enabled`), keeping Backup itself on; the demo data has no such list and leaves the modules as they are. A module's tables are created, and the columns it adds to core tables (e.g. the Tax module's `status`, `amount`, `filed_date`, `payment_date` and `filed_boxes` on `tax_form`), when it loads at start-up, so on a new installation they may not exist at the restore yet. Their data is not dropped: the rows of missing tables, and the values of missing columns keyed by primary key, wait in `instance/restore_pending.json` (owner-only) and are written in the `on_modules_loaded` hook of the next start, once the restored modules have loaded. Data of modules still off keeps waiting; a new restore replaces the file.
+
 - Routes: `/backup/`, create, download, restore, delete, upload-restore, load-demo
 - Models: `BackupConfig` (also `auto_backup_enabled` and `daily_backup_retention_count`, columns of the core `Settings` before 2.0.0; copied once from there on upgrade)
 - Features: AES-256-CBC encryption (none/app password/custom), custom backup directory, external storage upload, daily auto-backup via scheduler, configurable retention (`daily_backup_retention_count`)

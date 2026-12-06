@@ -219,6 +219,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   A login page left open longer than an hour asks to sign in again.
 
 ### Fixed
+- **A restore brings back all the data.** Restoring a backup into an
+  installation where some modules were off (a new one, for example) lost the
+  data of those modules: the restored modules stayed off, their tables did
+  not exist yet, and the columns a module adds to a core table were dropped,
+  so the tax forms came back without their status, amounts and read figures.
+  The restore now turns the backup's modules back on (Backup stays on), and
+  the data that has nowhere to go yet waits in `instance/restore_pending.json`
+  until the modules load at the restart. New module hook: `on_modules_loaded`.
 - Issuing an invoice replaced the number you entered (e.g. `2026-11`) with
   `<year>/0001`. Issue now keeps a filled-in number; only the temporary
   numbers of drafts made by Rectify and recurring templates are replaced with
