@@ -163,7 +163,7 @@ Key rules:
 - **Rate Limiting**: Flask-Limiter (memory storage) — configurable per-route
 - **Security Headers**: X-Content-Type-Options, X-Frame-Options, X-XSS-Protection, Referrer-Policy, HSTS (when FORCE_HTTPS=1)
 - **Session Security**: HttpOnly cookies, SameSite=Lax, Secure (when HTTPS), 1-hour lifetime
-- **Auth Blueprint**: exempt from CSRF (handles its own validation)
+- **Auth Blueprint**: CSRF-protected like every form; login and setup carry the token in the form itself (they do not extend `base.html`)
 - **Credentials at rest**: `contaautonomo/security/secret_box.py` encrypts stored service credentials
   (Fernet, prefix `enc:v1:`) with `CREDENTIALS_KEY` or `instance/credentials.key`.
   Columns use the `EncryptedString` type; JSON-stored values (SMTP password) and

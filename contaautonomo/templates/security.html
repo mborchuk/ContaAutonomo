@@ -16,6 +16,7 @@
     <p style="color: var(--color-text-muted); margin-bottom: 20px;">Update your password to keep your account secure.</p>
 
     <form method="POST" action="{{ url_for('auth.security') }}" onsubmit="return validatePasswordChange()">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="action" value="change_password">
 
         <div class="form-group">

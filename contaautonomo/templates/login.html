@@ -58,6 +58,7 @@
         {% endwith %}
 
         <form method="POST" action="{{ url_for('auth.login') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group">
                 <label for="password">Password</label>
                 <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>

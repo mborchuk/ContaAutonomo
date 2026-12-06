@@ -6,7 +6,7 @@ Exposes a plain REST/JSON API under /api/v1 so AI agents (and other external
 tools) can read and write app data. Provides:
 
 - Token auth via the `X-API-Token` header (constant-time compare).
-- The /api/v1 Blueprint is CSRF-exempt (token replaces CSRF), mirroring auth_bp.
+- The /api/v1 Blueprint is CSRF-exempt: the API token replaces CSRF.
 - All invoice writes go through core.invoice_service so the PAID lock holds.
 - Amounts are computed server-side via core.currency_service (never trusted
   from the client, never a hard-coded rate).
@@ -415,7 +415,7 @@ class ApiModule(BaseModule):
 
         app.register_blueprint(bp)
 
-        # Token replaces CSRF for the API (mirror csrf.exempt(auth_bp), app.py).
+        # Token replaces CSRF for the API: no browser session is used.
         if csrf:
             csrf.exempt(bp)
 
