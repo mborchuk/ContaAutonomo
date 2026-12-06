@@ -16,6 +16,7 @@ import argparse
 import contextlib
 import logging
 import os
+import re
 import secrets
 import signal
 import socket
@@ -33,6 +34,26 @@ SECRET_KEY_FILE = 'secret.key'
 LOCK_FILE = 'desktop.lock'
 URL_FILE = 'desktop.url'
 READY_TIMEOUT = 60                 # seconds for the app to answer /health
+ENV_FILE = 'contaautonomo.env'     # in the data folder; the desktop's .env
+
+ENV_TEMPLATE = """\
+# ContaAutónomo settings, read each time the app starts (desktop/README.md).
+# One KEY=VALUE per line, as in the .env of a Docker installation; a line
+# starting with # is ignored. Quit and reopen the app after a change.
+
+# AI Agent and AI Parser: allow a coding-agent CLI installed on this Mac
+# (Claude Code, Kiro CLI). The programs are found in ~/.local/bin,
+# /opt/homebrew/bin and /usr/local/bin; give the full path otherwise.
+# AI_PARSER_ALLOW_CLI=1
+# AI_PARSER_CLAUDE_BIN=~/.local/bin/claude
+# AI_PARSER_KIRO_BIN=~/.local/bin/kiro-cli
+"""
+_ENV_KEY = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+# Set by the launcher itself; a line in the file cannot move the data folder.
+_ENV_FILE_IGNORED = ('CONTAAUTONOMO_DATA_DIR',)
+# Where programs installed by the user live; a double-clicked macOS app
+# starts with PATH=/usr/bin:/bin:/usr/sbin:/sbin only.
+USER_BIN_DIRS = ('~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin')
 
 logger = logging.getLogger('desktop')
 
@@ -80,6 +101,60 @@ def ensure_secret_key(instance_dir):
     return key
 
 
+def load_env_file(folder, environ=None):
+    """The KEY=VALUE lines of <folder>/contaautonomo.env into the
+    environment. A variable already set wins. The first time, the file is
+    created with commented examples. Returns the names set (values are
+    never logged: the file may hold keys)."""
+    environ = os.environ if environ is None else environ
+    path = os.path.join(folder, ENV_FILE)
+    try:
+        f = open(path, encoding='utf-8')
+    except FileNotFoundError:
+        os.makedirs(folder, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as out:
+            out.write(ENV_TEMPLATE)
+        return []
+    names = []
+    with f:
+        for number, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            if line.startswith('export '):
+                line = line[len('export '):].lstrip()
+            key, sep, value = line.partition('=')
+            key, value = key.strip(), value.strip()
+            if not sep or not _ENV_KEY.match(key):
+                logger.warning('%s line %d is not KEY=VALUE; ignored', path, number)
+                continue
+            if key in _ENV_FILE_IGNORED:
+                logger.warning('%s line %d: %s cannot be set here; ignored', path, number, key)
+                continue
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+                value = value[1:-1]
+            if key not in environ:
+                environ[key] = os.path.expanduser(value)
+                names.append(key)
+    return names
+
+
+def extend_path(environ=None, platform=None, home=None):
+    """Add the folders of user-installed programs to PATH on macOS, after
+    the system ones, so the AI Agent finds a CLI such as `claude`."""
+    environ = os.environ if environ is None else environ
+    if (platform or sys.platform) != 'darwin':
+        return
+    home = home or os.path.expanduser('~')
+    parts = [p for p in environ.get('PATH', '').split(os.pathsep) if p]
+    for d in USER_BIN_DIRS:
+        d = os.path.join(home, d[2:]) if d.startswith('~/') else d
+        if os.path.isdir(d) and d not in parts:
+            parts.append(d)
+    environ['PATH'] = os.pathsep.join(parts)
+
+
 def prepare_environment(folder, environ=None):
     """Set what the app reads when it is imported: the data folder, the
     secret key, production mode. Values already set are kept."""
@@ -124,8 +199,11 @@ class SingleInstance:
             return None
 
     def publish(self, url):
-        with open(self.url_path, 'w', encoding='utf-8') as f:
+        # Written whole, then renamed: a second launch never reads half an address.
+        tmp = self.url_path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
             f.write(url + '\n')
+        os.replace(tmp, self.url_path)
 
     def release(self):
         if self._file is None:
@@ -265,6 +343,10 @@ def main(argv=None):
     folder = data_dir()
     log_file = _log_file_handler(folder)
     _attach(log_file)
+    from_file = load_env_file(folder)
+    if from_file:
+        logger.info('Settings from %s: %s', ENV_FILE, ', '.join(sorted(from_file)))
+    extend_path()
     instance = prepare_environment(folder)
     single = SingleInstance(instance)
     if not single.acquire():

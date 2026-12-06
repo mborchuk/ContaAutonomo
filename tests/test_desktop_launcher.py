@@ -75,6 +75,56 @@ def test_prepare_environment_makes_the_key(tmp_path):
     assert len(env['SECRET_KEY']) == 64
 
 
+# --- Settings file and PATH --------------------------------------------------- #
+
+def test_settings_file_is_created_with_examples(tmp_path):
+    assert launcher.load_env_file(str(tmp_path), {}) == []
+    path = tmp_path / launcher.ENV_FILE
+    assert '# AI_PARSER_ALLOW_CLI=1' in path.read_text(encoding='utf-8')
+    if os.name != 'nt':
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_settings_file_lines(tmp_path):
+    (tmp_path / launcher.ENV_FILE).write_text(
+        '# a comment\n'
+        '\n'
+        'AI_PARSER_ALLOW_CLI=1\n'
+        'export QUOTED="two words"\n'
+        "SINGLE='x=y'\n"
+        'HOME_PATH=~/bin/tool\n'
+        'ALREADY=from-file\n'
+        'CONTAAUTONOMO_DATA_DIR=/elsewhere\n'
+        'not a setting\n'
+        '1BAD=x\n', encoding='utf-8')
+    env = {'ALREADY': 'from-environment'}
+    names = launcher.load_env_file(str(tmp_path), env)
+    assert sorted(names) == ['AI_PARSER_ALLOW_CLI', 'HOME_PATH', 'QUOTED', 'SINGLE']
+    assert env['AI_PARSER_ALLOW_CLI'] == '1'
+    assert env['QUOTED'] == 'two words'
+    assert env['SINGLE'] == 'x=y'
+    assert env['HOME_PATH'] == os.path.expanduser('~/bin/tool')
+    assert env['ALREADY'] == 'from-environment'
+    assert 'CONTAAUTONOMO_DATA_DIR' not in env
+
+
+def test_extend_path_adds_user_program_folders_on_macos(tmp_path):
+    (tmp_path / '.local' / 'bin').mkdir(parents=True)
+    env = {'PATH': '/usr/bin:/bin'}
+    launcher.extend_path(env, 'darwin', str(tmp_path))
+    parts = env['PATH'].split(os.pathsep)
+    assert parts[:2] == ['/usr/bin', '/bin']
+    assert str(tmp_path / '.local' / 'bin') in parts
+    launcher.extend_path(env, 'darwin', str(tmp_path))
+    assert env['PATH'].split(os.pathsep).count(str(tmp_path / '.local' / 'bin')) == 1
+
+
+def test_extend_path_leaves_other_systems_alone(tmp_path):
+    env = {'PATH': '/usr/bin'}
+    launcher.extend_path(env, 'linux', str(tmp_path))
+    assert env == {'PATH': '/usr/bin'}
+
+
 # --- One copy at a time ------------------------------------------------------- #
 
 def test_second_copy_finds_the_first(tmp_path):

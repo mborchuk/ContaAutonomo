@@ -51,6 +51,26 @@ Machine includes this folder. Deleting the app does not delete the folder.
 CONTAAUTONOMO_DATA_DIR=~/ContaTest /Applications/ContaAutonomo.app/Contents/MacOS/ContaAutonomo
 ```
 
+## Settings (the desktop's `.env`)
+
+What a Docker installation sets in `.env` goes in
+`~/Library/Application Support/ContaAutonomo/contaautonomo.env`, one
+`KEY=VALUE` per line (made with commented examples on first start; open it
+with TextEdit). It is read when the app starts: quit and reopen the app after
+a change. A variable already set in the environment wins, and the file cannot
+move the data folder.
+
+For example, to let the AI Agent and the AI Parser use Claude Code or Kiro CLI
+installed on this Mac, remove the `#` in front of
+
+```
+AI_PARSER_ALLOW_CLI=1
+```
+
+The app looks for the programs in `~/.local/bin`, `/opt/homebrew/bin` and
+`/usr/local/bin` (after the system folders); for a program elsewhere, set
+`AI_PARSER_CLAUDE_BIN` or `AI_PARSER_KIRO_BIN` to its full path.
+
 ## Building it
 
 On a Mac with Python 3.14, from the repository root:
@@ -84,7 +104,7 @@ It prints the address and serves until Ctrl+C.
 | File | Role |
 |---|---|
 | `main.py` | The program's entry point. |
-| `launcher.py` | Picks the data folder, makes `instance/secret.key` on first run, allows one copy per data folder (`instance/desktop.lock`, address in `instance/desktop.url`), serves the app with waitress on 127.0.0.1 and stops it (scheduler first). Plain Python, tested on every OS in `tests/test_desktop_launcher.py`. |
+| `launcher.py` | Picks the data folder, reads `contaautonomo.env`, adds the user's program folders to `PATH`, makes `instance/secret.key` on first run, allows one copy per data folder (`instance/desktop.lock`, address in `instance/desktop.url`), serves the app with waitress on 127.0.0.1 and stops it (scheduler first). Plain Python, tested on every OS in `tests/test_desktop_launcher.py`. |
 | `macos.py` | The Dock icon, the app menu and the menu-bar icon (PyObjC); Quit, Ctrl+C and `kill` all stop the server cleanly. The pages open in your browser, not in a window of the app: an embedded macOS web view does not send the login cookie with downloads, so PDFs and backups would fail. |
 | `ContaAutonomo.spec` | The PyInstaller build. `contaautonomo/` and `modules/` ship as files, because modules and invoice templates are loaded from their files at run time. |
 | `build_macos.sh` | Makes the icon, runs PyInstaller, zips the `.app`. |
