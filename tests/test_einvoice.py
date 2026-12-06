@@ -38,7 +38,8 @@ def issued_invoice(loaded_modules):
                     postal_code='10115', city='Berlin', country='Germany')
     db.session.add(cust)
     db.session.flush()
-    inv = Invoice(invoice_number='EI-1', client_name=cust.name, amount_usd=0.0,
+    # A temporary number: Issue replaces it, so the fixture can run again.
+    inv = Invoice(invoice_number='REC9-20260501', client_name=cust.name, amount_usd=0.0,
                   amount_eur=2000.0, exchange_rate=1.0,
                   invoice_date=date(2026, 5, 1), status='draft',
                   currency='EUR', customer_id=cust.id)

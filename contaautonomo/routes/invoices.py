@@ -6,6 +6,7 @@ Routes register on the core app under their own endpoint names
 import hashlib
 import io
 import os
+import re
 from datetime import datetime
 
 from flask import (Response, flash, jsonify, redirect, render_template, request, send_file,
@@ -99,6 +100,30 @@ def _next_sequence_for_series(series):
     return (max_seq or 0) + 1
 
 
+# Temporary numbers the app gives drafts it creates (Rectify, recurring
+# templates); Issue replaces them with the next number in the series.
+_PLACEHOLDER_NUMBER = re.compile(r'(RECT-\d+-\d{14}|REC\d+-\d{8}(-\d+)?)')
+
+
+def _is_placeholder_number(number):
+    return not (number or '').strip() or bool(_PLACEHOLDER_NUMBER.fullmatch(number.strip()))
+
+
+def _sequence_from_number(number, series, invoice_id):
+    """The sequence in a kept number such as `2026-11` or `2026/0011` when its
+    prefix is the series and no other invoice of the series has it, else None.
+    Keeps the next assigned number after the ones typed by hand."""
+    from sqlalchemy import func
+    m = re.fullmatch(r'(.+?)\s*[-/]\s*(\d+)', number.strip())
+    if not m or m.group(1) != series:
+        return None
+    seq = int(m.group(2))
+    used = db.session.query(func.count(Invoice.id)).filter(
+        Invoice.series == series, Invoice.sequence_number == seq,
+        Invoice.id != invoice_id).scalar()
+    return None if used else seq
+
+
 def _build_customer_snapshot(invoice):
     """Freeze the customer's fiscal identity as JSON at issue time."""
     import json as _json
@@ -132,7 +157,8 @@ def _discard_generated_pdf(invoice):
 
 
 def _issue_invoice(invoice, series=None, request_obj=None):
-    """Assign series+sequence, freeze the fiscal snapshot, mark issued.
+    """Set the series, keep the filled-in number (or replace a placeholder with
+    the next number in the series), freeze the fiscal snapshot, mark issued.
 
     Transactional: the on_invoice_issued hooks run before commit, so a vetoing
     module (or a unique-number collision) rolls the whole transition back with
@@ -161,22 +187,30 @@ def _issue_invoice(invoice, series=None, request_obj=None):
     series = series or invoice.series or str(invoice.invoice_date.year)
     invoice.series = series
 
-    last_error = None
-    for _ in range(5):
-        seq = _next_sequence_for_series(series)
-        invoice.sequence_number = seq
-        invoice.invoice_number = f'{series}/{seq:04d}'
+    if not _is_placeholder_number(invoice.invoice_number):
+        # A number the user filled in stays; it is already unique.
+        invoice.sequence_number = _sequence_from_number(
+            invoice.invoice_number, series, invoice.id)
         invoice.status = 'issued'
         invoice.issued_at = utcnow()
-        try:
-            db.session.flush()  # surfaces unique-number collisions early
-            break
-        except IntegrityError as e:
-            last_error = e
-            db.session.rollback()
-            continue
+        db.session.flush()
     else:
-        raise ValueError(f'Could not assign a unique invoice number: {last_error}')
+        last_error = None
+        for _ in range(5):
+            seq = _next_sequence_for_series(series)
+            invoice.sequence_number = seq
+            invoice.invoice_number = f'{series}/{seq:04d}'
+            invoice.status = 'issued'
+            invoice.issued_at = utcnow()
+            try:
+                db.session.flush()  # surfaces unique-number collisions early
+                break
+            except IntegrityError as e:
+                last_error = e
+                db.session.rollback()
+                continue
+        else:
+            raise ValueError(f'Could not assign a unique invoice number: {last_error}')
 
     # The draft PDF shows the draft number and no QR: rebuild it on next view.
     _discard_generated_pdf(invoice)

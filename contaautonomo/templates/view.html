@@ -161,12 +161,12 @@
     {# F2 — lifecycle actions #}
     {% if invoice.status in ('draft', 'pending') %}
         <form method="POST" action="{{ url_for('issue_invoice', id=invoice.id) }}" style="display:inline;"
-              onsubmit="return confirm('Issue this invoice? It gets the next sequential number in its series, becomes permanent and is locked — corrections then require a rectificative.');">
+              onsubmit="return confirm('Issue this invoice? It keeps its number (a temporary one from Rectify or a recurring template gets the next number in its series), becomes permanent and is locked — corrections then require a rectificative.');">
             <button type="submit" class="btn btn-success">Issue</button>
         </form>
         {% if invoice.status == 'pending' %}
         {# Legacy invoices were numbered and sent before the lifecycle existed:
-           they can be marked paid without issuing (issuing renumbers them). #}
+           they can be marked paid without issuing. #}
         <form method="POST" action="{{ url_for('mark_invoice_paid', id=invoice.id) }}" style="display:inline;">
             <button type="submit" class="btn btn-secondary">Mark paid</button>
         </form>

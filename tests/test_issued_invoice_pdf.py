@@ -45,8 +45,8 @@ def test_issued_invoice_pdf_has_final_number_and_qr(owner):
     for path in (f'/preview-pdf/{inv.id}', f'/generate-pdf/{inv.id}'):
         text = _text(owner.get(path).data)
         assert 'QR tributario:' in text, path
-        assert inv.invoice_number in text and 'PDF-B' not in text, path
-    assert inv.pdf_storage_key and inv.pdf_storage_key != old_key   # stored again, with QR
+        assert inv.invoice_number == 'PDF-B' and 'PDF-B' in text, path
+    assert inv.pdf_storage_key == old_key   # same number, same file: stored again, with QR
     assert 'QR tributario:' in _text(owner.get(f'/preview-pdf/{inv.id}').data)
 
 
