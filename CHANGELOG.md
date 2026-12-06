@@ -210,6 +210,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   writes logs or generated invoice PDFs into the checkout.
 
 ### Fixed
+- Issuing an invoice replaced the number you entered (e.g. `2026-11`) with
+  `<year>/0001`. Issue now keeps a filled-in number; only the temporary
+  numbers of drafts made by Rectify and recurring templates are replaced with
+  the next number in the series. A kept `2026-11` counts as number 11 of the
+  2026 series, so the next assigned one is `2026/0012`.
 - System → Scheduled Tasks showed no last run for most jobs: runs were kept
   only in the memory of the worker that ran them, so the page was empty after
   a restart and on any other worker. The last 10 runs of each job are now

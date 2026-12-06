@@ -30,7 +30,7 @@ def _auth(client):
 def test_issue_assigns_series_sequence_and_snapshot(app):
     from contaautonomo.app import db, Invoice, Customer, _issue_invoice
 
-    inv = _draft(db, Invoice, Customer)
+    inv = _draft(db, Invoice, Customer, number='REC1-20260201')
     _issue_invoice(inv, request_obj=None)
 
     assert inv.status == 'issued'
@@ -61,12 +61,74 @@ def test_snapshot_survives_customer_change(app):
 def test_sequence_increments_per_series(app):
     from contaautonomo.app import db, Invoice, Customer, _issue_invoice
 
-    a = _draft(db, Invoice, Customer, number='DRAFT-A')
+    a = _draft(db, Invoice, Customer, number='REC1-20260201')
     _issue_invoice(a, request_obj=None)
-    b = _draft(db, Invoice, Customer, number='DRAFT-B')
+    b = _draft(db, Invoice, Customer, number='REC1-20260201-2')
     _issue_invoice(b, request_obj=None)
     assert a.invoice_number == '2026/0001'
     assert b.invoice_number == '2026/0002'
+
+
+def test_issue_keeps_a_filled_in_number(app):
+    from contaautonomo.app import db, Invoice, Customer, _issue_invoice
+
+    inv = _draft(db, Invoice, Customer, number='2026-11')
+    _issue_invoice(inv, request_obj=None)
+    assert inv.invoice_number == '2026-11'
+    assert inv.status == 'issued'
+    assert (inv.series, inv.sequence_number) == ('2026', 11)
+
+    # The next placeholder draft continues after the kept number.
+    nxt = _draft(db, Invoice, Customer, number='REC1-20260301')
+    _issue_invoice(nxt, request_obj=None)
+    assert nxt.invoice_number == '2026/0012'
+
+
+def test_issue_keeps_a_number_outside_the_series(app):
+    from contaautonomo.app import db, Invoice, Customer, _issue_invoice
+
+    inv = _draft(db, Invoice, Customer, number='ACME-7')
+    _issue_invoice(inv, request_obj=None)
+    assert inv.invoice_number == 'ACME-7'
+    assert (inv.series, inv.sequence_number) == ('2026', None)
+
+
+def test_kept_number_does_not_reuse_a_taken_sequence(app):
+    from contaautonomo.app import db, Invoice, Customer, _issue_invoice
+
+    a = _draft(db, Invoice, Customer, number='REC1-20260201')
+    _issue_invoice(a, request_obj=None)  # 2026/0001, sequence 1
+    b = _draft(db, Invoice, Customer, number='2026-1')
+    _issue_invoice(b, request_obj=None)
+    assert b.invoice_number == '2026-1'
+    assert b.sequence_number is None
+
+
+@pytest.mark.parametrize('number, placeholder', [
+    ('RECT-5-20261206120000', True),
+    ('REC3-20261201', True),
+    ('REC3-20261201-2', True),
+    ('', True),
+    ('2026-11', False),
+    ('2026/0001', False),
+    ('RECT-2026-1', False),
+    ('REC-2026-1', False),
+])
+def test_placeholder_numbers(number, placeholder):
+    from contaautonomo.routes.invoices import _is_placeholder_number
+    assert _is_placeholder_number(number) is placeholder
+
+
+def test_issue_route_says_the_kept_number(app, client):
+    from contaautonomo.app import db, Invoice, Customer
+
+    inv = _draft(db, Invoice, Customer, number='2026-11')
+    db.session.commit()
+    _auth(client)
+    resp = client.post(f'/issue/{inv.id}', follow_redirects=True)
+    assert resp.status_code == 200
+    assert b'Invoice issued as 2026-11.' in resp.data
+    assert db.session.get(Invoice, inv.id).invoice_number == '2026-11'
 
 
 def test_non_standard_customer_has_zero_vat_snapshot(app):
@@ -149,6 +211,11 @@ def test_rectify_creates_linked_draft_without_mutating_original(app, client):
     # Original untouched.
     assert inv.invoice_number == original_number
     assert inv.status == 'issued'
+
+    # The rectificative's temporary number is replaced at issue.
+    _issue_invoice(draft, request_obj=None)
+    assert draft.invoice_number == f'{draft.series}/0001'
+    assert draft.series.startswith('R')
 
 
 def test_annul_marks_cancelled_and_retains(app, client):
