@@ -172,6 +172,7 @@ Every module must inherit from `BaseModule` and implement required properties.
 | `register_template_filters(app)` | Flask app | `None` | Add Jinja2 filters |
 | `on_enable()` | — | `None` | Called when module is enabled |
 | `on_disable()` | — | `None` | Called when module is disabled |
+| `on_modules_loaded()` | — | `None` | Called once per start, after every enabled module has loaded (its tables created, its `on_enable` run), before the scheduler starts |
 | `get_dashboard_panels()` | — | `list[dict]` | Dashboard widget data |
 | `get_report_sections()` | — | `list[dict]` | Report section generators |
 | `get_invoice_actions(invoice)` | `Invoice` | `list[str]` | HTML snippets for invoice view actions bar |

@@ -210,6 +210,12 @@ class BaseModule(ABC):
         """Called when module is disabled."""
         pass
 
+    def on_modules_loaded(self):
+        """Called once per start, after every enabled module has loaded and
+        created its tables (still inside the start-up lock, before the
+        scheduler starts). For work that needs other modules' tables."""
+        pass
+
     def get_dashboard_panels(self):
         """
         Return dashboard panel data if module contributes to dashboard.
@@ -2434,6 +2440,12 @@ class ModuleManager:
         for mod_id in self.discovered:
             if self.is_enabled(mod_id):
                 self._load_module(mod_id)
+        for mod_id, instance in list(self.modules.items()):
+            try:
+                instance.on_modules_loaded()
+            except Exception as e:
+                logger.exception("Module '%s' on_modules_loaded failed: %s",
+                                 _sanitize_log(mod_id), e)
         self.functions.check_all()  # log invalid function registrations once
 
     def _load_module(self, module_id):
