@@ -209,6 +209,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - The test suite keeps its runtime data in a temporary folder; it no longer
   writes logs or generated invoice PDFs into the checkout.
 
+### Security
+- **CSRF protection on first-run setup and login.** Both forms carry a CSRF
+  token and the app checks it, as every other form already did. Until now
+  another website open in the same browser could submit them: set the first
+  password of a new installation before its owner (locking the owner out) or
+  sign the browser in. The password change on the Security page and in
+  Settings carries the token in the form too, so it works without JavaScript.
+  A login page left open longer than an hour asks to sign in again.
+
 ### Fixed
 - Issuing an invoice replaced the number you entered (e.g. `2026-11`) with
   `<year>/0001`. Issue now keeps a filled-in number; only the temporary

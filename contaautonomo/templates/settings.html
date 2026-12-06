@@ -784,6 +784,7 @@
         </div>
 
         <form method="POST" action="{{ url_for('auth.security') }}" onsubmit="return validatePasswordChange()">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="change_password">
 
             <div class="form-group">

@@ -270,9 +270,10 @@ def log_activity(action, category='system', details=None, level='info'):
 from contaautonomo.security.auth_routes import auth_bp
 app.register_blueprint(auth_bp)
 
-# Exempt auth routes from CSRF (login/setup have no session to protect)
-if csrf:
-    csrf.exempt(auth_bp)
+# The auth routes keep CSRF protection. Login and first-run setup have no
+# session to protect, but without a token another website open in the same
+# browser could submit them: set the first password before the owner does
+# (setup) or sign the browser in to an account it chose (login).
 
 # Expenses, reports, tax forms, documents and backups are modules
 # (modules/<id>/), registered by the module manager.
