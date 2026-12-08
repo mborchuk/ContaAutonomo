@@ -10,21 +10,21 @@ requests>=2.31.0
 # Transitive (requests, botocore); floor for CVE-2026-97687/97688/97689.
 urllib3>=2.8.0
 python-dateutil>=2.8.2
-reportlab>=5.1.2
+reportlab>=5.1.3
 cryptography>=51.0.1
-boto3>=1.44.13
-google-cloud-storage>=3.17.2
-google-api-python-client>=2.202.0
-google-auth>=2.63.1
-openai>=3.60.0
-anthropic>=2.14.0
+boto3>=1.44.19
+google-cloud-storage>=3.17.3
+google-api-python-client>=2.203.0
+google-auth>=2.63.3
+openai>=3.65.0
+anthropic>=2.17.0
 google-cloud-documentai>=3.17.0
 pyhanko
 # XAdES-EPES signature of Facturae e-invoices (einvoice module).
-signxml>=5.3.1
+signxml>=5.4.0
 Pillow
 pypdf>=7.2.0
 asn1crypto>=1.5.0
 gunicorn>=27.0.1
 # Error tracking, enabled only when SENTRY_DSN is set.
-sentry-sdk[flask]>=3.0.1
+sentry-sdk[flask]>=3.0.2
