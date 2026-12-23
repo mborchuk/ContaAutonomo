@@ -161,7 +161,9 @@ def test_pick_port_falls_back_when_taken():
 @pytest.mark.skipif(os.name == 'nt', reason='SO_REUSEADDR is not used on Windows')
 def test_pick_port_keeps_the_port_after_a_quick_restart():
     # A server that closes a connection first leaves its port in TIME_WAIT.
+    # It sets SO_REUSEADDR as waitress does: Linux needs it on both sockets.
     with socket.socket() as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         server.bind(('127.0.0.1', 0))
         server.listen()
         port = server.getsockname()[1]
