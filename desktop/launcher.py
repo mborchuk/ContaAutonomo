@@ -242,6 +242,12 @@ def pick_port(preferred=PREFERRED_PORT, host=HOST):
     """The preferred port when it is free, else one the OS gives."""
     for port in (preferred, 0):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if os.name != 'nt':
+                # After a quit, closed connections hold the port for a while
+                # (TIME_WAIT); with this, reopening the app keeps its address.
+                # A port in use is still refused. On Windows the option would
+                # allow taking a port in use, so it is not set there.
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 s.bind((host, port))
             except OSError:
@@ -341,8 +347,34 @@ def main(argv=None):
     args, _unknown = parser.parse_known_args(argv)   # macOS may pass -psn_…
 
     folder = data_dir()
-    log_file = _log_file_handler(folder)
-    _attach(log_file)
+    log_file = None
+    try:
+        log_file = _log_file_handler(folder)
+        _attach(log_file)
+        return _run(args, folder, log_file)
+    except Exception as e:
+        if log_file is not None:
+            _attach(log_file)     # the app may have replaced the handlers
+        logger.exception('ContaAutónomo could not start or stopped on an error')
+        _report_failure(e, folder, args.headless)
+        return 1
+
+
+def _report_failure(error, folder, headless):
+    """Tell the user: a double-clicked program has no terminal to print to."""
+    log_path = os.path.join(folder, 'logs', 'desktop.log')
+    print(f'ContaAutonomo: {error} (see {log_path})', file=sys.stderr, flush=True)
+    if headless or sys.platform != 'darwin':
+        return
+    try:
+        from desktop import macos
+        macos.show_error(str(error) or type(error).__name__, log_path)
+    except Exception:
+        logger.warning('Could not show the error', exc_info=True)
+
+
+def _run(args, folder, log_file):
+    """Start the app and serve it until the user quits; the exit code."""
     from_file = load_env_file(folder)
     if from_file:
         logger.info('Settings from %s: %s', ENV_FILE, ', '.join(sorted(from_file)))
@@ -381,8 +413,7 @@ def main(argv=None):
         bootstrap()
         server = Server(app, pick_port(args.port)).start()
         if not server.wait_until_ready():
-            logger.error('The app did not answer at %s', server.url)
-            return 1
+            raise RuntimeError(f'The app did not answer at {server.url}')
         single.publish(server.url)
         logger.info('ContaAutónomo is running at %s (data: %s)', server.url, folder)
         print(server.url, flush=True)

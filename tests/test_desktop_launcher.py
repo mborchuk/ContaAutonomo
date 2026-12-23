@@ -2,6 +2,7 @@
 copy at a time, port choice, and a real start and stop of `python -m
 desktop.main --headless`. The macOS Dock part (desktop/macos.py) needs a
 screen session and is not imported here."""
+import logging
 import os
 import signal
 import socket
@@ -155,6 +156,43 @@ def test_pick_port_falls_back_when_taken():
         taken = s.getsockname()[1]
         port = launcher.pick_port(taken)
     assert port != taken and port > 0
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='SO_REUSEADDR is not used on Windows')
+def test_pick_port_keeps_the_port_after_a_quick_restart():
+    # A server that closes a connection first leaves its port in TIME_WAIT.
+    with socket.socket() as server:
+        server.bind(('127.0.0.1', 0))
+        server.listen()
+        port = server.getsockname()[1]
+        client = socket.create_connection(('127.0.0.1', port))
+        conn, _ = server.accept()
+        conn.close()
+        assert client.recv(1) == b''
+        client.close()
+    assert launcher.pick_port(port) == port
+
+
+# --- A failed start ----------------------------------------------------------- #
+
+def test_failed_start_is_logged_and_reported(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv('CONTAAUTONOMO_DATA_DIR', str(tmp_path))
+    monkeypatch.delenv('SECRET_KEY', raising=False)
+    monkeypatch.setenv('PATH', os.environ['PATH'])     # main() extends it
+    (tmp_path / 'instance').mkdir()
+    (tmp_path / 'instance' / launcher.SECRET_KEY_FILE).write_text('short\n')
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    try:
+        assert launcher.main(['--headless']) == 1
+    finally:
+        for h in [h for h in root.handlers if h not in handlers]:
+            root.removeHandler(h)
+            h.close()
+        root.setLevel(level)
+    log = (tmp_path / 'logs' / 'desktop.log').read_text(encoding='utf-8')
+    assert 'does not hold a usable key' in log and 'Traceback' in log
+    assert 'does not hold a usable key' in capsys.readouterr().err
 
 
 # --- A real start and stop ---------------------------------------------------- #
