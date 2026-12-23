@@ -49,7 +49,9 @@ pyobjc-core==13.1 \
     --hash=sha256:b622a421f9a0b8d892dc38209e7ef590d2b4a9661885c7641486c71432df6a50 \
     --hash=sha256:cdcabc26fbffa9b2266b52f451e87afff385171a9a164d6c6d7e3ab6390dcd5c \
     --hash=sha256:fd73c9020389c325d2045992134a8d89f8f554b46084c8ff36fe05a54bc9996e
-    # via pyobjc-framework-cocoa
+    # via
+    #   pyobjc-framework-cocoa
+    #   pyobjc-framework-webkit
 pyobjc-framework-cocoa==13.1 ; sys_platform == "darwin" \
     --hash=sha256:1316e2863994355be6d57cf63a7f370484adcfb068610e69d1c3d2640d6c5e66 \
     --hash=sha256:18d3e550dcffd708169edc127d781e62957d5f02f6d3dde7759e9fd4ad5c7812 \
@@ -60,6 +62,19 @@ pyobjc-framework-cocoa==13.1 ; sys_platform == "darwin" \
     --hash=sha256:72f64c1990c424ccaa5ebc3014860220003b28269c41e35b0ad9f104e84baa43 \
     --hash=sha256:97c0be3d7142597a7d895fe5e79721e9d2500a472136c017f0cbf27b18d3dda1 \
     --hash=sha256:a1c1de3cdb469d66a7514a4c038f41eb8410f8ae1bbaf5fc56a297cd1607bf7a
+    # via
+    #   -r requirements-desktop.in
+    #   pyobjc-framework-webkit
+pyobjc-framework-webkit==13.1 ; sys_platform == "darwin" \
+    --hash=sha256:000cac3b8dab85d7b134b3934713b8ad9e0e2a34ba935449fd88d5de31e55574 \
+    --hash=sha256:05d6f3f8f6e729a073ed9baf5d5b44bfd8a626e7f6bbe171e1b9632735bb6f23 \
+    --hash=sha256:2a788b932e7f0ed2bd19b784b350c534d1d46ed63d1a07d41cd27491cc625784 \
+    --hash=sha256:379585d2174a7a5d31eb573be895f5b8e92339844785603bec9c8fab9fccf4b7 \
+    --hash=sha256:39b49423b237edf81c08d419095e3c40ca90641c57a88bf00488e52687e4a1f5 \
+    --hash=sha256:8e3b7ad228dfe609b8d608d7c26512f1fd06333b3ce4e93453fd1d4b9c038b7a \
+    --hash=sha256:b91564aab899665ea70556bb9fe83c97df6cf3c7d85fb76600e67678bbca534b \
+    --hash=sha256:c3a013c9fc1062c82580b08775f6ad021471f75405793db7716d30d910ad9b3a \
+    --hash=sha256:fbdfabc8309a232640bf59bde4cd924eb6153cf25e1bf188512fc6176c69eef2
     # via -r requirements-desktop.in
 waitress==3.0.2 \
     --hash=sha256:682aaaf2af0c44ada4abfb70ded36393f0e307f4ab9456a215ce0020baefc31f \

@@ -8,9 +8,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 - **Desktop program for macOS (trial).** ContaAutónomo as a program you
   double-click, without Docker or a terminal: it starts the app on this
-  computer only (127.0.0.1) and opens it in your browser; the Dock icon opens
-  it again, a menu-bar icon shows the address and has the same menu, and
-  Quit stops it. Data lives in
+  computer only (127.0.0.1) and shows it in its own window, with uploads,
+  downloads, PDF previews and printing. Closing the window leaves it running;
+  the Dock icon or the menu-bar icon shows it again, and Quit stops it. *Open
+  in Browser* shows the same pages in your browser. Data lives in
   `~/Library/Application Support/ContaAutonomo`, with `contaautonomo.env`
   for what Docker sets in `.env` (e.g. `AI_PARSER_ALLOW_CLI=1`). Apple
   Silicon. Installed from a DMG (drag to Applications). The workflow

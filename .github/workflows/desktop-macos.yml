@@ -1,7 +1,7 @@
 name: Desktop (macOS)
 
 # Builds the desktop program (desktop/README.md) on an Apple Silicon runner:
-# launcher tests, the .app, a DMG and a zip, then checks that the app starts
+# launcher and window tests, the .app, a DMG and a zip, then checks that the app starts
 # and answers. With the Apple secrets below the build is signed with the
 # Developer ID and notarized, so users open it without warnings; without them
 # it is signed ad hoc (a trial build: macOS asks to "Open Anyway").
@@ -29,7 +29,7 @@ on:
     branches: [main]
     paths:
       - "desktop/**"
-      - "tests/test_desktop_launcher.py"
+      - "tests/test_desktop_*.py"
       - ".github/workflows/desktop-macos.yml"
   release:
     types: [published]
@@ -59,8 +59,8 @@ jobs:
           pip install --require-hashes -r requirements.txt -r desktop/requirements-macos.txt
           pip install -r requirements-dev.txt
 
-      - name: Launcher tests
-        run: pytest -q tests/test_desktop_launcher.py
+      - name: Launcher and window tests
+        run: pytest -q tests/test_desktop_launcher.py tests/test_desktop_pages.py tests/test_desktop_window.py
 
       - name: Signing certificate and notary key
         id: signing
@@ -109,6 +109,22 @@ jobs:
           curl -fsS -o /dev/null "$URL/setup"
           kill -TERM %1
           wait %1
+          if grep -E " ERROR|Traceback" "$DATA/logs/desktop.log"; then exit 1; fi
+
+      - name: The window shows the app
+        run: |
+          DATA=$(mktemp -d)
+          CONTAAUTONOMO_DATA_DIR="$DATA" \
+            dist/desktop/ContaAutonomo.app/Contents/MacOS/ContaAutonomo > /dev/null &
+          for _ in $(seq 1 120); do
+            grep -qs "The window shows the app" "$DATA/logs/desktop.log" && break
+            sleep 0.5
+          done
+          kill -TERM %1
+          wait %1 || true
+          cat "$DATA/logs/desktop.log"
+          grep -q "The window shows the app" "$DATA/logs/desktop.log"
+          grep -q "ContaAutónomo stopped" "$DATA/logs/desktop.log"
           if grep -E " ERROR|Traceback" "$DATA/logs/desktop.log"; then exit 1; fi
 
       - name: Remove the signing keychain and key
