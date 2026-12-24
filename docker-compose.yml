@@ -17,6 +17,8 @@ services:
       - CREDENTIALS_KEY=${CREDENTIALS_KEY:-}
       # Set to the number of reverse proxies in front of the app (0 = direct access)
       - TRUSTED_PROXY_COUNT=${TRUSTED_PROXY_COUNT:-0}
+      # Host names the app answers to, comma-separated; empty = any
+      - TRUSTED_HOSTS=${TRUSTED_HOSTS:-}
     volumes:
       - app_data:/app/instance
       - app_backups:/app/backups

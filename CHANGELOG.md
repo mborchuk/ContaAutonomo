@@ -221,6 +221,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   writes logs or generated invoice PDFs into the checkout.
 
 ### Security
+- **The app can refuse foreign host names.** `TRUSTED_HOSTS` lists the names you
+  open it with; a request for any other name gets 400. Without it, a website
+  could point its own name at the app and reach first-run setup through your
+  browser (DNS rebinding). The desktop program accepts only `127.0.0.1` and
+  `localhost`; a server installation accepts any name until you set it.
 - **CSRF protection on first-run setup and login.** Both forms carry a CSRF
   token and the app checks it, as every other form already did. Until now
   another website open in the same browser could submit them: set the first
