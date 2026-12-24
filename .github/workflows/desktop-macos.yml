@@ -6,8 +6,8 @@ name: Desktop (macOS)
 # Developer ID and notarized, so users open it without warnings; without them
 # it is signed ad hoc (a trial build: macOS asks to "Open Anyway").
 #
-# Runs on pull requests that touch the build, by hand (for a branch without a
-# pull request), and when a release is published: a notarized DMG and zip are
+# Runs on pull requests that touch the build or the locked packages, by hand
+# (for a branch without a pull request), and when a release is published: a notarized DMG and zip are
 # then attached to that release.
 #
 # Secrets (Settings → Secrets and variables → Actions; desktop/README.md):
@@ -24,6 +24,7 @@ on:
     branches: [main]
     paths:
       - "desktop/**"
+      - "requirements.txt"      # a pin can be right on Linux and wrong on macOS
       - "tests/test_desktop_*.py"
       - ".github/workflows/desktop-macos.yml"
   release:
