@@ -6,9 +6,9 @@ name: Desktop (macOS)
 # Developer ID and notarized, so users open it without warnings; without them
 # it is signed ad hoc (a trial build: macOS asks to "Open Anyway").
 #
-# Runs on pushes to feat/desktop-* branches, on pull requests that touch the
-# build, by hand, and when a release is published: a notarized DMG and zip
-# are then attached to that release.
+# Runs on pull requests that touch the build, by hand (for a branch without a
+# pull request), and when a release is published: a notarized DMG and zip are
+# then attached to that release.
 #
 # Secrets (Settings → Secrets and variables → Actions; desktop/README.md):
 #   MACOS_CERTIFICATE_P12_BASE64  Developer ID Application certificate + key, .p12, base64
@@ -20,11 +20,6 @@ name: Desktop (macOS)
 
 on:
   workflow_dispatch:
-  # Every push to a desktop branch builds, so a build is tested before its
-  # pull request is merged (and before the workflow exists on main).
-  push:
-    branches:
-      - "feat/desktop-**"
   pull_request:
     branches: [main]
     paths:
