@@ -6,3 +6,4 @@
 pyinstaller==6.22.3
 waitress==3.0.2
 pyobjc-framework-Cocoa==13.1; sys_platform == "darwin"
+pyobjc-framework-WebKit==13.1; sys_platform == "darwin"

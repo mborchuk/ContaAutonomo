@@ -1,14 +1,11 @@
 """
-The macOS side of the desktop build: a Dock app with a menu and an icon in
-the menu bar (status item), no window.
+The macOS side of the desktop build: a Dock app with its own window
+(window.py), a menu and an icon in the menu bar (status item).
 
-The app's pages open in the user's own browser (Safari, Chrome, …), where
-downloads, uploads, PDFs and printing work as they do today. The Dock icon,
-the app menu and the menu-bar icon give what a double-clicked program needs:
-clicking the Dock icon or *Open in Browser* (⌘O) opens the pages again, *Show
-Data Folder* opens the folder to back up in Finder, and Quit (⌘Q) stops the
-server. The menu-bar icon stays visible while the app runs, also when another
-app is in front.
+Closing the window leaves the app running; clicking the Dock icon or
+*Open ContaAutónomo* in the menu-bar icon shows it again. *Open in Browser*
+(⌘O) opens the same pages in the user's browser, *Show Data Folder* opens the
+folder to back up in Finder, and Quit (⌘Q) stops the server.
 """
 import signal
 
@@ -16,6 +13,8 @@ import AppKit
 import Foundation
 import objc
 from PyObjCTools import AppHelper, MachSignals
+
+from desktop.window import Windows, open_outside
 
 APP_TITLE = 'ContaAutónomo'
 STATUS_SYMBOL = 'eurosign.circle'      # SF Symbol, drawn as a template image
@@ -32,24 +31,28 @@ class AppDelegate(AppKit.NSObject):
         self.open_at_start = open_at_start
         self.on_quit = on_quit
         self.status_item = None
+        self.windows = Windows.alloc().initWithURL_(url)
         return self
 
     def applicationDidFinishLaunching_(self, _notification):
         # Kept on the delegate: a status item that is not referenced disappears.
         self.status_item = _status_item(self)
         if self.open_at_start:
-            self.openBrowser_(None)
+            self.windows.show()
 
     def applicationShouldHandleReopen_hasVisibleWindows_(self, _app, _visible):
-        # A click on the Dock icon: there is no window, so open the pages.
-        self.openBrowser_(None)
+        # A click on the Dock icon, or opening the app again.
+        self.windows.show()
         return False
 
     def applicationWillTerminate_(self, _notification):
         self.on_quit()
 
+    def showWindow_(self, _sender):
+        self.windows.show()
+
     def openBrowser_(self, _sender):
-        AppKit.NSWorkspace.sharedWorkspace().openURL_(Foundation.NSURL.URLWithString_(self.url))
+        open_outside(self.url)
 
     def showDataFolder_(self, _sender):
         AppKit.NSWorkspace.sharedWorkspace().openURL_(
@@ -63,19 +66,59 @@ def _menu_item(title, action, key, target=None):
     return item
 
 
+def _submenu(menubar, title, items):
+    """Add a menu. An item is None (a separator) or (title, action, key,
+    target); a key such as 'Z' (upper case) includes Shift, and no target
+    means whatever has the focus (a text field, the window)."""
+    holder = AppKit.NSMenuItem.alloc().init()
+    menu = AppKit.NSMenu.alloc().initWithTitle_(title)
+    for item in items:
+        menu.addItem_(AppKit.NSMenuItem.separatorItem() if item is None else _menu_item(*item))
+    holder.setSubmenu_(menu)
+    menubar.addItem_(holder)
+    return menu
+
+
 def _main_menu(delegate):
+    """The menu bar. The Edit menu is also what makes ⌘C, ⌘V and ⌘A work in
+    the pages' fields."""
     menubar = AppKit.NSMenu.alloc().init()
-    app_item = AppKit.NSMenuItem.alloc().init()
-    menubar.addItem_(app_item)
-    menu = AppKit.NSMenu.alloc().initWithTitle_(APP_TITLE)
-    menu.addItem_(_menu_item(f'About {APP_TITLE}', 'orderFrontStandardAboutPanel:', ''))
-    menu.addItem_(AppKit.NSMenuItem.separatorItem())
-    menu.addItem_(_menu_item('Open in Browser', 'openBrowser:', 'o', delegate))
-    menu.addItem_(_menu_item('Show Data Folder', 'showDataFolder:', '', delegate))
-    menu.addItem_(AppKit.NSMenuItem.separatorItem())
-    menu.addItem_(_menu_item(f'Hide {APP_TITLE}', 'hide:', 'h'))
-    menu.addItem_(_menu_item(f'Quit {APP_TITLE}', 'terminate:', 'q'))
-    app_item.setSubmenu_(menu)
+    pages = delegate.windows
+    _submenu(menubar, APP_TITLE, [
+        (f'About {APP_TITLE}', 'orderFrontStandardAboutPanel:', '', None),
+        None,
+        ('Open in Browser', 'openBrowser:', 'o', delegate),
+        ('Show Data Folder', 'showDataFolder:', '', delegate),
+        None,
+        (f'Hide {APP_TITLE}', 'hide:', 'h', None),
+        (f'Quit {APP_TITLE}', 'terminate:', 'q', None)])
+    _submenu(menubar, 'File', [
+        ('Save a Copy…', 'saveCopy:', 's', pages),
+        ('Print…', 'printPage:', 'p', pages),
+        None,
+        ('Close Window', 'performClose:', 'w', None)])
+    _submenu(menubar, 'Edit', [
+        ('Undo', 'undo:', 'z', None),
+        ('Redo', 'redo:', 'Z', None),
+        None,
+        ('Cut', 'cut:', 'x', None),
+        ('Copy', 'copy:', 'c', None),
+        ('Paste', 'paste:', 'v', None),
+        ('Select All', 'selectAll:', 'a', None)])
+    _submenu(menubar, 'View', [
+        ('Back', 'goBack:', '[', pages),
+        ('Forward', 'goForward:', ']', pages),
+        ('Reload Page', 'reloadPage:', 'r', pages),
+        None,
+        ('Actual Size', 'zoomReset:', '0', pages),
+        ('Zoom In', 'zoomIn:', '+', pages),
+        ('Zoom Out', 'zoomOut:', '-', pages)])
+    window_menu = _submenu(menubar, 'Window', [
+        ('Minimize', 'performMiniaturize:', 'm', None),
+        ('Zoom', 'performZoom:', '', None),
+        None,
+        (f'Open {APP_TITLE}', 'showWindow:', '1', delegate)])
+    AppKit.NSApplication.sharedApplication().setWindowsMenu_(window_menu)
     return menubar
 
 
@@ -98,6 +141,7 @@ def _status_item(delegate):
     running.setEnabled_(False)
     menu.addItem_(running)
     menu.addItem_(AppKit.NSMenuItem.separatorItem())
+    menu.addItem_(_menu_item(f'Open {APP_TITLE}', 'showWindow:', '', delegate))
     menu.addItem_(_menu_item('Open in Browser', 'openBrowser:', '', delegate))
     menu.addItem_(_menu_item('Show Data Folder', 'showDataFolder:', '', delegate))
     menu.addItem_(AppKit.NSMenuItem.separatorItem())

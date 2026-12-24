@@ -63,8 +63,8 @@ hiddenimports = python_modules('contaautonomo') + python_modules('modules')
 for package in ('limits', 'sqlalchemy.dialects.sqlite', 'waitress'):
     hiddenimports += collect_submodules(package)
 if sys.platform == 'darwin':
-    hiddenimports += ['desktop.macos', 'AppKit', 'Foundation', 'objc', 'PyObjCTools.AppHelper',
-                     'PyObjCTools.MachSignals']
+    hiddenimports += ['desktop.macos', 'desktop.window', 'desktop.pages', 'AppKit', 'Foundation',
+                     'WebKit', 'objc', 'PyObjCTools.AppHelper', 'PyObjCTools.MachSignals']
 
 a = Analysis(
     [os.path.join(ROOT, 'desktop', 'main.py')],
@@ -109,6 +109,8 @@ if sys.platform == 'darwin':
             'CFBundleVersion': VERSION,
             'LSMinimumSystemVersion': '12.0',
             'NSHighResolutionCapable': True,
+            # The window loads http://127.0.0.1; other plain-http addresses stay refused.
+            'NSAppTransportSecurity': {'NSAllowsLocalNetworking': True},
             'LSApplicationCategoryType': 'public.app-category.finance',
             'NSHumanReadableCopyright': 'ContaAutónomo — open source',
         },
