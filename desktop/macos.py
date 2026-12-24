@@ -150,6 +150,27 @@ def _status_item(delegate):
     return item
 
 
+def show_error(message, log_path):
+    """An alert for a failed start, shown until the user closes it."""
+    app = AppKit.NSApplication.sharedApplication()
+    app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyRegular)
+    alert = AppKit.NSAlert.alloc().init()
+    alert.setAlertStyle_(AppKit.NSAlertStyleCritical)
+    alert.setMessageText_(f'{APP_TITLE} could not start')
+    alert.setInformativeText_(f'{message}\n\nDetails: {log_path}')
+    # In front, on the Space the user is looking at (also over a full-screen
+    # app): an ordinary window could open on another Space, unseen.
+    window = alert.window()
+    window.setLevel_(AppKit.NSModalPanelWindowLevel)
+    window.setCollectionBehavior_(AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
+                                  | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary)
+    alert.layout()
+    window.center()
+    window.orderFrontRegardless()
+    app.activateIgnoringOtherApps_(True)
+    alert.runModal()
+
+
 def run(url, folder, open_at_start=True, on_quit=lambda: None):
     """Run the Dock app until the user quits; `on_quit` stops the server."""
     app = AppKit.NSApplication.sharedApplication()
