@@ -1,9 +1,9 @@
 # ContaAutónomo as a desktop program (macOS)
 
 The same app as the Docker image, packaged as a program you double-click:
-no Python, Docker or terminal needed. It runs on this computer only and opens
-in your own browser (Safari, Chrome, Firefox…), so downloads, uploads and
-printing work as they do today.
+no Python, Docker or terminal needed. It runs on this computer only and shows
+its pages in its own window. The window uses the web engine that is part of
+macOS (the one Safari uses), so no browser is needed.
 
 **Status:** macOS on Apple Silicon (arm64), no automatic updates. A release
 build is signed with the project's Apple Developer ID and notarized by Apple
@@ -21,14 +21,26 @@ are trial builds that macOS asks to confirm.
    says it "could not verify" the app and Chrome may block the download. To
    open it anyway: **System Settings → Privacy & Security**, *"ContaAutonomo"
    was blocked*, **Open Anyway**.
-4. The app opens `http://127.0.0.1:47115` in your browser. The first time it
-   asks you to create a password, as the Docker version does.
+4. The app opens its window. The first time it asks you to create a password,
+   as the Docker version does.
+
+In the window:
+
+- **Closing it** (⌘W) leaves the app running, with the page as you left it. The
+  Dock icon, or **Open ContaAutónomo** in the € icon, shows it again.
+  **Quit** (⌘Q) stops the app.
+- **Downloads** (PDFs, reports, backups) ask where to save the file.
+- **PDF previews** open in a second window. **File → Save a Copy…** (⌘S) saves
+  the PDF, **File → Print…** (⌘P) prints it.
+- **Links to other sites** open in your browser.
+- **Back** and **Forward** are in the title bar (⌘[ and ⌘]); **View** has
+  Reload (⌘R) and zoom (⌘+, ⌘−, ⌘0).
 
 While it runs, a **€ icon in the menu bar** (top right of the screen) shows
-the address and has **Open in Browser**, **Show Data Folder** and **Quit**,
-which stops the app. The Dock icon opens the page again when clicked, and the
-app's menu has the same items (⌘O, ⌘Q). Opening it a
-second time does not start a second copy; it opens the running one.
+the address and has **Open ContaAutónomo**, **Open in Browser**, **Show Data
+Folder** and **Quit**. *Open in Browser* (⌘O) shows the same pages in your
+browser; the browser and the window log in separately. Opening the app a
+second time does not start a second copy; it shows the running one.
 
 The app listens on 127.0.0.1 only: other computers on your network cannot
 reach it. It answers only to the names `127.0.0.1` and `localhost`, so a website
@@ -151,7 +163,9 @@ It prints the address and serves until Ctrl+C.
 |---|---|
 | `main.py` | The program's entry point. |
 | `launcher.py` | Picks the data folder, reads `contaautonomo.env`, adds the user's program folders to `PATH`, makes `instance/secret.key` on first run, allows one copy per data folder (`instance/desktop.lock`, address in `instance/desktop.url`), serves the app with waitress on 127.0.0.1 and stops it (scheduler first). Plain Python, tested on every OS in `tests/test_desktop_launcher.py`. |
-| `macos.py` | The Dock icon, the app menu and the menu-bar icon (PyObjC); Quit, Ctrl+C and `kill` all stop the server cleanly. The pages open in your browser, not in a window of the app: an embedded macOS web view does not send the login cookie with downloads, so PDFs and backups would fail. |
+| `macos.py` | The Dock icon, the app menu and the menu-bar icon (PyObjC); Quit, Ctrl+C and `kill` all stop the server cleanly. |
+| `window.py` | The window: the pages in a `WKWebView`, and what a bare web view leaves out (file choosers, downloads, alert/confirm and "unsaved changes" questions, printing, second windows). Downloads are `WKDownload`s, which carry the login cookie. The window keeps its cookies in `~/Library/WebKit/io.github.mborchuk.contaautonomo`, outside the data folder. Tested with a real web view in `tests/test_desktop_window.py` (macOS only). |
+| `pages.py` | Which addresses stay in the window, open in the browser or are not followed; when a response is saved. Plain Python, `tests/test_desktop_pages.py`. |
 | `ContaAutonomo.spec` | The PyInstaller build. `contaautonomo/` and `modules/` ship as files, because modules and invoice templates are loaded from their files at run time. |
 | `build_macos.sh` | Makes the icon, runs PyInstaller, makes the DMG and the zip; signs, notarizes and staples when the Apple credentials are set. |
 

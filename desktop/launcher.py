@@ -3,13 +3,13 @@ ContaAutónomo as a program you double-click (desktop build, see desktop/README.
 
 The launcher does what a server operator does by hand: it picks the data
 folder, creates the secret key on first run, starts the app on this computer
-only (127.0.0.1) with waitress, and opens it in the user's own browser. On
-macOS the program has a Dock icon (macos.py): clicking it opens the browser
-again, and Quit stops the server. Elsewhere, and with --headless, it runs until
-it is stopped (Ctrl+C or a termination signal).
+only (127.0.0.1) with waitress, and opens it: on macOS in the program's own
+window (macos.py, window.py), elsewhere in the user's browser. On macOS Quit
+stops the server. Elsewhere, and with --headless, it runs until it is stopped
+(Ctrl+C or a termination signal).
 
 The web app itself is unchanged: the same pages, downloads and uploads as in a
-browser today. Everything here that does not need the GUI is plain Python, so
+browser. Everything here that does not need the GUI is plain Python, so
 tests/test_desktop_launcher.py runs it on any OS.
 """
 import argparse
@@ -343,9 +343,9 @@ def _open(url):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='ContaAutonomo')
     parser.add_argument('--headless', action='store_true',
-                        help='serve only: no browser, no Dock icon (tests, CI)')
+                        help='serve only: no window, no browser, no Dock icon (tests, CI)')
     parser.add_argument('--no-browser', action='store_true',
-                        help='do not open the browser at start')
+                        help='do not open the window (macOS) or the browser at start')
     parser.add_argument('--port', type=int, default=PREFERRED_PORT)
     args, _unknown = parser.parse_known_args(argv)   # macOS may pass -psn_…
 
