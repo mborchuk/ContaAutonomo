@@ -158,6 +158,16 @@ if _trusted_proxies > 0:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_trusted_proxies,
                             x_proto=_trusted_proxies)
 
+# --- Host names the app answers to ---
+# TRUSTED_HOSTS=conta.example.com,...: a request for any other name gets 400.
+# Otherwise a website could point its own name at this app (DNS rebinding) and
+# use it as if it were its own pages, first-run setup included. This computer's
+# own names always work (the Docker health check). Unset: any name, because a
+# server cannot know how it is reached.
+_trusted_hosts = [h.strip() for h in os.environ.get('TRUSTED_HOSTS', '').lower().split(',') if h.strip()]
+if _trusted_hosts:
+    app.config['TRUSTED_HOSTS'] = ['127.0.0.1', 'localhost', *_trusted_hosts]
+
 # --- Optional Sentry error tracking (env-gated) ---
 _sentry_dsn = os.environ.get('SENTRY_DSN')
 if _sentry_dsn:

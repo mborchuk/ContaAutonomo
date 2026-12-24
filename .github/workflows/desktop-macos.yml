@@ -49,11 +49,12 @@ jobs:
         with:
           python-version: "3.14"
 
+      # Only locked, hash-checked packages: this job later holds the signing
+      # certificate. So no `pip install --upgrade pip` either.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
           pip install --require-hashes -r requirements.txt -r desktop/requirements-macos.txt
-          pip install -r requirements-dev.txt
+          pip install --require-hashes -r requirements-dev.txt
 
       - name: Launcher and window tests
         run: pytest -q tests/test_desktop_launcher.py tests/test_desktop_pages.py tests/test_desktop_window.py

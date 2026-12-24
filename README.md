@@ -135,6 +135,7 @@ A double-click program for Apple Silicon Macs, without Docker: it runs the app o
 | `DATABASE_URL` | `sqlite:///invoices.db` | SQLAlchemy database URI |
 | `FLASK_DEBUG` | `0` | Set to `1` for debug mode |
 | `FORCE_HTTPS` | `0` | Set to `1` to enable HSTS and secure cookies |
+| `TRUSTED_HOSTS` | *(any)* | Host names or addresses you open the app with, comma-separated, without the port; requests for other names get 400. `localhost` always works |
 
 **Install on a phone.** Served over HTTPS (for example behind a reverse proxy),
 the app can be installed: Chrome on Android → menu → *Install app*; Safari on

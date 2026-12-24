@@ -47,6 +47,7 @@ administrator to act against their own installation.
 
 - Always set a strong `SECRET_KEY` in production.
 - Serve the app over HTTPS and set `FORCE_HTTPS=1`.
+- Set `TRUSTED_HOSTS` to the names you open the app with.
 - Keep the `instance/` directory (database and auth config) and backups out of
   any publicly reachable location.
 - Rotate the API token if it may have been exposed.

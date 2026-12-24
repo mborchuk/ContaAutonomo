@@ -43,7 +43,8 @@ browser; the browser and the window log in separately. Opening the app a
 second time does not start a second copy; it shows the running one.
 
 The app listens on 127.0.0.1 only: other computers on your network cannot
-reach it. When port 47115 is taken, it uses another free port.
+reach it. It answers only to the names `127.0.0.1` and `localhost`, so a website
+cannot reach it through your browser under a name of its own. When port 47115 is taken, it uses another free port.
 
 ## Your data
 

@@ -30,6 +30,7 @@ import webbrowser
 APP_NAME = 'ContaAutonomo'
 HOST = '127.0.0.1'                 # never reachable from other computers
 PREFERRED_PORT = 47115             # stable, so a bookmark keeps working
+TRUSTED_HOSTS = '127.0.0.1,localhost'   # the only names it answers to (web.py)
 SECRET_KEY_FILE = 'secret.key'
 LOCK_FILE = 'desktop.lock'
 URL_FILE = 'desktop.url'
@@ -157,12 +158,14 @@ def extend_path(environ=None, platform=None, home=None):
 
 def prepare_environment(folder, environ=None):
     """Set what the app reads when it is imported: the data folder, the
-    secret key, production mode. Values already set are kept."""
+    secret key, the host names, production mode. Values already set are kept."""
     environ = os.environ if environ is None else environ
     instance = os.path.join(folder, 'instance')
     environ.setdefault('CONTAAUTONOMO_DATA_DIR', folder)
     if not environ.get('SECRET_KEY'):
         environ['SECRET_KEY'] = ensure_secret_key(instance)
+    if not environ.get('TRUSTED_HOSTS'):
+        environ['TRUSTED_HOSTS'] = TRUSTED_HOSTS
     environ['FLASK_DEBUG'] = '0'
     environ.pop('FLASK_ENV', None)
     return instance

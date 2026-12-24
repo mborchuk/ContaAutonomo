@@ -45,6 +45,14 @@ def test_image_installs_the_lock_with_hashes_on_a_pinned_base():
     assert '--require-hashes -r requirements.txt' in dockerfile
 
 
+def test_signing_job_installs_only_hashed_packages():
+    # The job that builds the desktop program also holds the signing certificate.
+    installs = re.findall(r'pip install .*', _read('.github/workflows/desktop-macos.yml'))
+    installs = [i for i in installs if '`' not in i]
+    assert installs
+    assert all('--require-hashes' in i for i in installs), installs
+
+
 def test_one_python_version_everywhere():
     for wf in ('tests.yml', 'security.yml'):
         versions = set(re.findall(r'python-version: "([\d.]+)"',

@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 import pytest
@@ -62,9 +63,11 @@ def test_short_secret_key_is_refused(tmp_path):
 
 
 def test_prepare_environment_keeps_values_already_set(tmp_path):
-    env = {'SECRET_KEY': 'k' * 40, 'FLASK_DEBUG': '1', 'FLASK_ENV': 'development'}
+    env = {'SECRET_KEY': 'k' * 40, 'FLASK_DEBUG': '1', 'FLASK_ENV': 'development',
+           'TRUSTED_HOSTS': 'conta.test'}
     instance = launcher.prepare_environment(str(tmp_path), env)
     assert env['SECRET_KEY'] == 'k' * 40
+    assert env['TRUSTED_HOSTS'] == 'conta.test'
     assert env['CONTAAUTONOMO_DATA_DIR'] == str(tmp_path)
     assert env['FLASK_DEBUG'] == '0' and 'FLASK_ENV' not in env
     assert not os.path.exists(os.path.join(instance, launcher.SECRET_KEY_FILE))
@@ -74,6 +77,7 @@ def test_prepare_environment_makes_the_key(tmp_path):
     env = {}
     launcher.prepare_environment(str(tmp_path), env)
     assert len(env['SECRET_KEY']) == 64
+    assert env['TRUSTED_HOSTS'] == '127.0.0.1,localhost'
 
 
 # --- Settings file and PATH --------------------------------------------------- #
@@ -206,7 +210,7 @@ def test_headless_start_serves_and_stops(tmp_path):
         port = s.getsockname()[1]
     env = {k: v for k, v in os.environ.items()
            if k not in ('SECRET_KEY', 'FLASK_DEBUG', 'DATABASE_URL', 'VERIFACTU_KEY',
-                        'CREDENTIALS_KEY')}
+                        'CREDENTIALS_KEY', 'TRUSTED_HOSTS')}
     env['CONTAAUTONOMO_DATA_DIR'] = str(tmp_path)
     proc = subprocess.Popen([sys.executable, '-m', 'desktop.main', '--headless',
                              '--port', str(port)],
@@ -217,6 +221,11 @@ def test_headless_start_serves_and_stops(tmp_path):
         assert url == f'http://127.0.0.1:{port}'
         with urllib.request.urlopen(url + '/health', timeout=10) as r:
             assert r.status == 200
+        # Another name for this address (DNS rebinding) is refused.
+        foreign = urllib.request.Request(url + '/setup', headers={'Host': f'evil.example:{port}'})
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(foreign, timeout=10)
+        assert refused.value.code == 400
         url_file = tmp_path / 'instance' / launcher.URL_FILE
         assert url_file.read_text().strip() == url
         assert (tmp_path / 'instance' / launcher.SECRET_KEY_FILE).exists()
