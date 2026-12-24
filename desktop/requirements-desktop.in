@@ -1,0 +1,8 @@
+# Build tools of the desktop program (desktop/README.md), on top of the
+# runtime lock. Compiled on a Mac to desktop/requirements-macos.txt:
+#   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url \
+#     -o desktop/requirements-macos.txt desktop/requirements-desktop.in
+-c ../requirements.txt
+pyinstaller==6.22.3
+waitress==3.0.2
+pyobjc-framework-Cocoa==13.1; sys_platform == "darwin"
