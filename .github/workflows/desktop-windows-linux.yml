@@ -1,0 +1,167 @@
+name: Desktop (Windows, Linux)
+
+# Builds the desktop program (desktop/README.md) for 64-bit Windows (an
+# installer) and Linux (a .deb and a .tar.gz), installs each and checks that
+# its window shows the app.
+#
+# Runs on pull requests that touch the build or the locked packages, by hand,
+# and when a release is published: the files are then attached to that
+# release. They are not signed: Windows warns about it (desktop/README.md).
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - "requirements.txt"
+      - "tests/desktop_site.py"
+      - "tests/test_desktop_*.py"
+      - ".github/workflows/desktop-windows-linux.yml"
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || '' }}
+
+jobs:
+  windows:
+    name: build (Windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          pip install --require-hashes -r requirements.txt -r desktop/requirements-windows.txt
+          pip install --require-hashes -r requirements-dev.txt
+
+      - name: Launcher and window tests
+        run: pytest -q tests/test_desktop_launcher.py tests/test_desktop_pages.py tests/test_desktop_qt.py
+
+      - name: Build
+        run: |
+          # A release v2.2.0 builds version 2.2.0; other runs keep the script's default.
+          if ($env:RELEASE_TAG) { $env:CONTAAUTONOMO_VERSION = $env:RELEASE_TAG -replace '^v' }
+          desktop/build_windows.ps1
+
+      - name: Install it; the window shows the app; uninstall it
+        run: desktop/check_windows.ps1
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-windows
+          path: build/window.png
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ContaAutonomo-windows-x64
+          path: dist/desktop/ContaAutonomo-windows-x64-setup.exe
+          retention-days: 14
+          if-no-files-found: error
+
+  linux:
+    name: build (Linux x64)
+    # The oldest runner: the program needs this system's glibc or a newer one.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 \
+            libxkbfile1 libnss3 libasound2 libegl1
+          pip install --require-hashes -r requirements.txt -r desktop/requirements-linux.txt
+          pip install --require-hashes -r requirements-dev.txt
+
+      - name: Launcher and window tests
+        run: pytest -q tests/test_desktop_launcher.py tests/test_desktop_pages.py tests/test_desktop_qt.py
+
+      - name: Build
+        run: |
+          if [ -n "$RELEASE_TAG" ]; then export CONTAAUTONOMO_VERSION="${RELEASE_TAG#v}"; fi
+          desktop/build_linux.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ContaAutonomo-linux-x64
+          path: |
+            dist/desktop/ContaAutonomo-linux-x64.deb
+            dist/desktop/ContaAutonomo-linux-x64.tar.gz
+          retention-days: 14
+          if-no-files-found: error
+
+  linux-install:
+    name: install (${{ matrix.system }})
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: ContaAutonomo-linux-x64
+          path: dist/desktop
+
+      # The runner has many libraries that a user's system may lack.
+      - name: The package brings or names every library it needs
+        run: |
+          docker run --rm -v "$PWD:/src:ro" "ubuntu:${SYSTEM#ubuntu-}" /src/desktop/linux/check-libraries.sh
+        env:
+          SYSTEM: ${{ matrix.system }}
+
+      - name: Install it; the window shows the app; remove it
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb imagemagick ./dist/desktop/ContaAutonomo-linux-x64.deb
+          xvfb-run -s "-screen 0 1440x900x24" desktop/check_linux.sh /usr/bin/contaautonomo
+          sudo apt-get remove -yq contaautonomo
+          test ! -e /opt/contaautonomo && test ! -e /etc/apparmor.d/contaautonomo
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: window-${{ matrix.system }}
+          path: build/window.png
+          retention-days: 14
+          if-no-files-found: ignore
+
+  release:
+    name: attach to the release
+    needs: [windows, linux-install]
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: ContaAutonomo-*
+          merge-multiple: true
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" ContaAutonomo-* --repo "$GITHUB_REPOSITORY" --clobber

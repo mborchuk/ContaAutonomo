@@ -1,0 +1,10 @@
+#!/bin/sh
+# Install the AppArmor profile where AppArmor knows its rules (4.0 and later);
+# older systems do not need it.
+set -e
+if [ "$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
+    cp /opt/contaautonomo/apparmor-profile /etc/apparmor.d/contaautonomo
+    if command -v apparmor_parser > /dev/null; then
+        apparmor_parser --replace --write-cache /etc/apparmor.d/contaautonomo || true
+    fi
+fi

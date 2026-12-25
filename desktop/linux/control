@@ -1,0 +1,12 @@
+Package: contaautonomo
+Version: @VERSION@
+Architecture: amd64
+Maintainer: ContaAutonomo project <https://github.com/mborchuk/ContaAutonomo/issues>
+Homepage: https://github.com/mborchuk/ContaAutonomo
+Section: misc
+Priority: optional
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.35), libasound2t64 | libasound2, libcups2t64 | libcups2, libdbus-1-3, libegl1, libfontconfig1, libgbm1, libgl1, libnspr4, libnss3, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-keysyms1, libxcb-randr0, libxcb-render-util0, libxcb-shape0, libxcb-xkb1, libxcomposite1, libxdamage1, libxkbcommon-x11-0, libxkbfile1, libxrandr2, libxtst6
+Description: Invoices, expenses and tax estimates for a Spanish autonomo
+ ContaAutonomo as a desktop program: it runs on this computer only and shows
+ its pages in its own window.

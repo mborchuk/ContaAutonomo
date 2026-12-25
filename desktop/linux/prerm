@@ -1,0 +1,9 @@
+#!/bin/sh
+# Remove what postinst added. The user's data (~/.local/share/contaautonomo) stays.
+set -e
+if [ "$1" = remove ] && [ -e /etc/apparmor.d/contaautonomo ]; then
+    if command -v apparmor_parser > /dev/null; then
+        apparmor_parser --remove /etc/apparmor.d/contaautonomo || true
+    fi
+    rm -f /etc/apparmor.d/contaautonomo
+fi

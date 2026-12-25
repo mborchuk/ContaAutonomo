@@ -1,5 +1,5 @@
 # PyInstaller spec of the desktop build (desktop/README.md). Built by
-# desktop/build_macos.sh: `pyinstaller desktop/ContaAutonomo.spec`.
+# desktop/build_macos.sh, build_windows.ps1 and build_linux.sh.
 #
 # Modules are found at run time by listing modules/ and loading each
 # index.py from its file (ModuleManager.discover_modules), the invoice PDF
@@ -66,14 +66,24 @@ if sys.platform == 'darwin':
     hiddenimports += ['desktop.macos', 'desktop.window', 'desktop.pages', 'AppKit', 'Foundation',
                      'WebKit', 'objc', 'PyObjCTools.AppHelper', 'PyObjCTools.MachSignals']
 
+# The Windows program's icon, made by its build script.
+ico = os.path.join(ROOT, 'build', 'desktop', 'ContaAutonomo.ico')
+excludes = ['tkinter', 'pytest', 'hypothesis', 'gunicorn', 'IPython', 'matplotlib']
+if sys.platform == 'darwin':
+    excludes.append('PySide6')      # Qt is the window of the other systems
+
 a = Analysis(
     [os.path.join(ROOT, 'desktop', 'main.py')],
     pathex=[ROOT],
     datas=datas,
     hiddenimports=hiddenimports,
-    excludes=['tkinter', 'pytest', 'hypothesis', 'gunicorn', 'IPython', 'matplotlib'],
+    excludes=excludes,
     noarchive=False,
 )
+# The web engine's own texts (right-click menu, PDF viewer) in 50 languages:
+# keep English and Spanish. The app's pages are not affected.
+a.datas = [d for d in a.datas if 'qtwebengine_locales' not in d[0]
+           or os.path.basename(d[0]).split('.')[0] in ('en-US', 'en-GB', 'es', 'es-419')]
 pyz = PYZ(a.pure)
 
 exe = EXE(
@@ -83,6 +93,7 @@ exe = EXE(
     exclude_binaries=True,
     name=APP_NAME,
     console=False,
+    icon=ico if sys.platform == 'win32' else None,
     argv_emulation=False,
     target_arch=None,
     # A Developer ID ("Developer ID Application: Name (TEAMID)") signs every

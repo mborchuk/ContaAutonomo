@@ -1,0 +1,11 @@
+# Lets the window's web engine isolate its pages (Chromium's sandbox). Ubuntu
+# 23.10 and later refuse the user namespaces it needs to a program without a
+# profile; the same kind of profile comes with Chrome. Installed by postinst.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile contaautonomo /opt/contaautonomo/{ContaAutonomo,_internal/PySide6/Qt/libexec/QtWebEngineProcess} flags=(unconfined) {
+  userns,
+
+  include if exists <local/contaautonomo>
+}

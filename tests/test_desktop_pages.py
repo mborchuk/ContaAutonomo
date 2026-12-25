@@ -50,3 +50,9 @@ def test_is_attachment(disposition, expected):
 ])
 def test_file_name(suggested, name):
     assert pages.file_name(suggested) == name
+
+
+def test_file_name_gets_the_ending_of_its_type():
+    assert pages.file_name('preview', 'application/pdf') == 'preview.pdf'
+    assert pages.file_name('303.txt', 'application/pdf') == '303.txt'
+    assert pages.file_name('data', 'application/x-unknown') == 'data'

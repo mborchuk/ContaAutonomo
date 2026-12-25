@@ -9,6 +9,7 @@ import socket
 import stat
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -113,20 +114,22 @@ def test_settings_file_lines(tmp_path):
     assert 'CONTAAUTONOMO_DATA_DIR' not in env
 
 
-def test_extend_path_adds_user_program_folders_on_macos(tmp_path):
+@pytest.mark.skipif(os.name == 'nt', reason='macOS and Linux paths')
+@pytest.mark.parametrize('platform', ['darwin', 'linux'])
+def test_extend_path_adds_user_program_folders(tmp_path, platform):
     (tmp_path / '.local' / 'bin').mkdir(parents=True)
     env = {'PATH': '/usr/bin:/bin'}
-    launcher.extend_path(env, 'darwin', str(tmp_path))
+    launcher.extend_path(env, platform, str(tmp_path))
     parts = env['PATH'].split(os.pathsep)
     assert parts[:2] == ['/usr/bin', '/bin']
     assert str(tmp_path / '.local' / 'bin') in parts
-    launcher.extend_path(env, 'darwin', str(tmp_path))
+    launcher.extend_path(env, platform, str(tmp_path))
     assert env['PATH'].split(os.pathsep).count(str(tmp_path / '.local' / 'bin')) == 1
 
 
-def test_extend_path_leaves_other_systems_alone(tmp_path):
+def test_extend_path_leaves_windows_alone(tmp_path):
     env = {'PATH': '/usr/bin'}
-    launcher.extend_path(env, 'linux', str(tmp_path))
+    launcher.extend_path(env, 'win32', str(tmp_path))
     assert env == {'PATH': '/usr/bin'}
 
 
@@ -142,6 +145,42 @@ def test_second_copy_finds_the_first(tmp_path):
     assert second.running_url() is None
     assert second.acquire()
     second.release()
+
+
+def test_second_launch_asks_for_the_window(tmp_path):
+    first, second = launcher.SingleInstance(str(tmp_path)), launcher.SingleInstance(str(tmp_path))
+    (tmp_path / launcher.SHOW_FILE).touch()      # left by a launch nobody answered
+    assert first.acquire() and not first.show_asked()
+    assert not second.ask_to_show(timeout=0.2)   # nobody answers: the browser is opened
+    assert not first.show_asked()                # and the request does not stay
+    answers = []
+
+    def window():
+        while not answers:
+            if first.show_asked():
+                answers.append(True)
+            time.sleep(0.05)
+    thread = threading.Thread(target=window, daemon=True)
+    thread.start()
+    assert second.ask_to_show(timeout=10)
+    thread.join(10)
+    first.release()
+
+
+# --- The window on Linux ------------------------------------------------------ #
+
+def test_window_check(monkeypatch):
+    calls = []
+
+    def run(command, **_):
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 3, '', '')
+    monkeypatch.setattr(launcher.subprocess, 'run', run)
+    monkeypatch.setattr(launcher.sys, 'platform', 'win32')
+    assert launcher._window_check() == 0 and not calls
+    monkeypatch.setattr(launcher.sys, 'platform', 'linux')
+    assert launcher._window_check() == 3
+    assert calls == [[sys.executable, '-m', 'desktop.main', '--check-window']]
 
 
 # --- Port --------------------------------------------------------------------- #
@@ -215,7 +254,9 @@ def test_headless_start_serves_and_stops(tmp_path):
     proc = subprocess.Popen([sys.executable, '-m', 'desktop.main', '--headless',
                              '--port', str(port)],
                             cwd=ROOT, env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, text=True)
+                            stderr=subprocess.DEVNULL, text=True,
+                            # Windows: Ctrl+Break then reaches only this program.
+                            creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0))
     try:
         url = proc.stdout.readline().strip()
         assert url == f'http://127.0.0.1:{port}'
