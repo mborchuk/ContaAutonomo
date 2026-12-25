@@ -35,6 +35,30 @@ jobs:
           pytest -q --cov --cov-report=term:skip-covered \
             --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
 
+  # The desktop program runs the app on Windows (desktop/README.md).
+  pytest-windows:
+    name: pytest (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install dependencies
+        run: |
+          pip install --require-hashes -r requirements.txt -r desktop/requirements-windows.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pip install --require-hashes -r requirements-dev.txt
+
+      - name: Run tests
+        env:
+          FLASK_DEBUG: "1"
+          DATABASE_URL: "sqlite:///:memory:"
+        run: pytest -q
+
   lint:
     name: lint
     runs-on: ubuntu-latest
