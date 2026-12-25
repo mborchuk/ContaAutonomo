@@ -19,10 +19,12 @@ import pytest
 from desktop import launcher
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+posix_paths = pytest.mark.skipif(os.name == 'nt', reason='macOS and Linux paths')
 
 
 # --- Data folder ------------------------------------------------------------- #
 
+@posix_paths
 def test_default_data_dir_macos():
     assert launcher.default_data_dir('darwin', {}, '/Users/u') == \
         '/Users/u/Library/Application Support/ContaAutonomo'
@@ -34,6 +36,7 @@ def test_default_data_dir_windows_uses_appdata():
     assert path == os.path.join(r'C:\Users\u\AppData\Roaming', 'ContaAutonomo')
 
 
+@posix_paths
 def test_default_data_dir_linux_follows_xdg():
     assert launcher.default_data_dir('linux', {}, '/home/u') == \
         '/home/u/.local/share/contaautonomo'
@@ -114,7 +117,7 @@ def test_settings_file_lines(tmp_path):
     assert 'CONTAAUTONOMO_DATA_DIR' not in env
 
 
-@pytest.mark.skipif(os.name == 'nt', reason='macOS and Linux paths')
+@posix_paths
 @pytest.mark.parametrize('platform', ['darwin', 'linux'])
 def test_extend_path_adds_user_program_folders(tmp_path, platform):
     (tmp_path / '.local' / 'bin').mkdir(parents=True)

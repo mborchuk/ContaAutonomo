@@ -30,4 +30,5 @@ sed -e "s/@VERSION@/$VERSION/" -e "s/@SIZE@/$(du -sk "$DEB/opt" | cut -f1)/" \
     desktop/linux/control > "$DEB/DEBIAN/control"
 chmod -R u=rwX,go=rX "$DEB"
 dpkg-deb --root-owner-group -Zxz --build "$DEB" "$OUT/ContaAutonomo-linux-x64.deb"
+du -a "$OUT/ContaAutonomo" | sort -rn | head -60
 du -sh "$OUT"/*

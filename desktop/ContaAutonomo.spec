@@ -89,7 +89,8 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    [],
+    # Files without a stated encoding are UTF-8, as on macOS and Linux.
+    [('X utf8_mode=1', None, 'OPTION')],
     exclude_binaries=True,
     name=APP_NAME,
     console=False,

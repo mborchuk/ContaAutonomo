@@ -146,7 +146,9 @@ def test_a_file_dropped_on_the_window_is_not_opened(driver):
 def test_a_download_is_saved(driver):
     (driver.saved / 'report.pdf').write_text('older')       # the user said "Replace"
     driver.click('file')
-    driver.wait(lambda: (driver.saved / 'report.pdf').read_bytes() == PDF, 'the saved file')
+    # Not opened while it is replaced: Windows would refuse the replacement.
+    driver.wait(lambda: (driver.saved / 'report.pdf').stat().st_size == len(PDF), 'the saved file')
+    assert (driver.saved / 'report.pdf').read_bytes() == PDF
     assert driver.offered == 'report.pdf'
     assert driver.page.title() == 'Home' and not driver.questions
 

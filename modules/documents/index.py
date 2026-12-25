@@ -10,7 +10,6 @@ from flask import (Blueprint, render_template, request, redirect,
                    url_for, flash)
 from datetime import datetime, date, timedelta
 import json
-import os
 from contaautonomo.utils.db_helpers import db_get, db_get_or_404
 from contaautonomo.utils.timeutil import utcnow
 
@@ -1202,7 +1201,7 @@ class DocumentsModule(BaseModule):
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         safe_name = (filename or 'file').replace(' ', '_').replace('/', '_').replace('\\', '_')
         label = f'v{version}_' if version else ''
-        return os.path.join('documents_files', f'{timestamp}_{label}{safe_name}')
+        return f'documents_files/{timestamp}_{label}{safe_name}'
 
     def _new_version(self, df, data, reason, filename=None):
         """Make `data` the current content of `df`; the earlier content is

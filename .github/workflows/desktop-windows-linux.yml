@@ -134,6 +134,7 @@ jobs:
           SYSTEM: ${{ matrix.system }}
 
       - name: Install it; the window shows the app; remove it
+        if: ${{ !cancelled() }}
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq xvfb imagemagick ./dist/desktop/ContaAutonomo-linux-x64.deb

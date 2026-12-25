@@ -143,7 +143,7 @@ class ExpenseRepository(BaseRepository):
             else:
                 upload_folder = os.path.join(paths.data_dir(), 'expenses_files')
                 os.makedirs(upload_folder, exist_ok=True)
-                file_path = os.path.join('expenses_files', filename)
+                file_path = f'expenses_files/{filename}'
                 file.save(os.path.join(paths.data_dir(), file_path))
 
         kwargs['file_path'] = file_path
@@ -166,7 +166,7 @@ class ExpenseRepository(BaseRepository):
             else:
                 upload_folder = os.path.join(paths.data_dir(), 'expenses_files')
                 os.makedirs(upload_folder, exist_ok=True)
-                new_path = os.path.join('expenses_files', filename)
+                new_path = f'expenses_files/{filename}'
                 file.save(os.path.join(paths.data_dir(), new_path))
 
             expense.file_path = new_path

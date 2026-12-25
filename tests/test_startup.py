@@ -10,8 +10,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+one_process_on_windows = pytest.mark.skipif(
+    os.name == 'nt', reason='no flock: on Windows the app is one process')
 
 
+@one_process_on_windows
 def test_only_one_scheduler_leads(app, tmp_path):
     from contaautonomo.core.module_manager import TaskScheduler
 
@@ -26,7 +29,7 @@ def test_only_one_scheduler_leads(app, tmp_path):
     second._release_lead()
 
 
-@pytest.mark.parametrize('lead', [True, False])
+@pytest.mark.parametrize('lead', [True, pytest.param(False, marks=one_process_on_windows)])
 def test_scheduler_loop_runs_jobs_only_as_leader(app, tmp_path, monkeypatch, lead):
     from contaautonomo.core.module_manager import TaskScheduler
 

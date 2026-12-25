@@ -57,6 +57,7 @@ jobs:
         env:
           FLASK_DEBUG: "1"
           DATABASE_URL: "sqlite:///:memory:"
+          PYTHONUTF8: "1"         # as in the desktop program
         run: pytest -q
 
   lint:

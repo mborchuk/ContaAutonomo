@@ -9,7 +9,6 @@ from contaautonomo.core.module_manager import BaseModule
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 from datetime import datetime
 from contaautonomo.core.repositories import ExpenseRepository, SettingsRepository
-import os
 import re
 from . import deduction_rules
 from contaautonomo.utils.db_helpers import db_get, db_get_or_404
@@ -741,7 +740,7 @@ class ExpensesModule(BaseModule):
             # Likely a GDrive file ID stored in file_path
             if self.core.file_exists(filename):
                 return self.core.send_file(filename)
-        storage_key = os.path.join('expenses_files', filename)
+        storage_key = f'expenses_files/{filename}'
         return self.core.send_file(storage_key)
 
     def _download_expense(self, id):
