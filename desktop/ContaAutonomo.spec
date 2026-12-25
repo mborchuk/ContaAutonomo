@@ -8,6 +8,7 @@
 # so PyInstaller follows their imports and bundles the libraries modules use
 # (boto3, reportlab, pyhanko, …) without importing the app at build time.
 import os
+import re
 import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
@@ -65,6 +66,10 @@ for package in ('limits', 'sqlalchemy.dialects.sqlite', 'waitress'):
 if sys.platform == 'darwin':
     hiddenimports += ['desktop.macos', 'desktop.window', 'desktop.pages', 'AppKit', 'Foundation',
                      'WebKit', 'objc', 'PyObjCTools.AppHelper', 'PyObjCTools.MachSignals']
+else:
+    # Qt's license asks for its text to come with the program.
+    datas += [(os.path.join(ROOT, 'desktop', 'licenses', '*.txt'), 'licenses'),
+              (os.path.join(ROOT, 'LICENSE'), 'licenses')]
 
 # The Windows program's icon, made by its build script.
 ico = os.path.join(ROOT, 'build', 'desktop', 'ContaAutonomo.ico')
@@ -80,10 +85,23 @@ a = Analysis(
     excludes=excludes,
     noarchive=False,
 )
-# The web engine's own texts (right-click menu, PDF viewer) in 50 languages:
-# keep English and Spanish. The app's pages are not affected.
-a.datas = [d for d in a.datas if 'qtwebengine_locales' not in d[0]
-           or os.path.basename(d[0]).split('.')[0] in ('en-US', 'en-GB', 'es', 'es-419')]
+def needed(path):
+    """False for what the libraries bring and the program never opens."""
+    path = path.replace('\\', '/')
+    name = os.path.basename(path)
+    if '/discovery_cache/documents/' in path:
+        return name == 'drive.v3.json'      # the only Google API a module calls this way
+    if 'PySide6/' in path:
+        if '/translations/' in path:        # Qt's own texts, e.g. in the PDF viewer
+            return re.search(r'(^|_)(en|es)([-_.]|$)', name) is not None
+        return not ('/qml/' in path or 'devtools_resources' in name
+                    or re.search('Quick3D|QuickControls2|QuickDialogs2|VirtualKeyboard'
+                                 '|virtualkeyboard', name))
+    return True
+
+
+a.datas = [d for d in a.datas if needed(d[0])]
+a.binaries = [b for b in a.binaries if needed(b[0])]
 pyz = PYZ(a.pure)
 
 exe = EXE(

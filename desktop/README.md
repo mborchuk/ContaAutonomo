@@ -96,9 +96,12 @@ Folder** and **Quit**. *Open in Browser* (⌘O) shows the same pages in your
 browser; the browser and the window log in separately. Opening the app a
 second time does not start a second copy; it shows the running one.
 
+## Only on this computer
+
 The app listens on 127.0.0.1 only: other computers on your network cannot
-reach it. It answers only to the names `127.0.0.1` and `localhost`, so a website
-cannot reach it through your browser under a name of its own. When port 47115 is taken, it uses another free port.
+reach it. It answers only to the names `127.0.0.1` and `localhost`, so a
+website cannot reach it through your browser under a name of its own. When
+port 47115 is taken, it uses another free port.
 
 ## Your data
 
@@ -243,6 +246,7 @@ It prints the address and serves until Ctrl+C.
 | `build_macos.sh` | Makes the icon, runs PyInstaller, makes the DMG and the zip; signs, notarizes and staples when the Apple credentials are set. |
 | `build_windows.ps1`, `ContaAutonomo.iss` | The Windows program and its installer (Inno Setup). |
 | `build_linux.sh`, `linux/` | The `.deb` (menu entry, AppArmor profile, dependencies) and the `.tar.gz`. |
+| `licenses/` | The license texts that come with the Windows and Linux programs (Qt is LGPL v3). |
 | `check_windows.ps1`, `check_linux.sh`, `linux/check-libraries.sh` | What the workflow does with the finished packages. |
 
 ## Limits
