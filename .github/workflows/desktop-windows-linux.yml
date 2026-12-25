@@ -138,6 +138,10 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq xvfb imagemagick ./dist/desktop/ContaAutonomo-linux-x64.deb
+          # As on a user's Ubuntu 24.04 or later: only programs with an AppArmor
+          # profile (the package installs one) may use the web engine's sandbox.
+          key=kernel.apparmor_restrict_unprivileged_userns
+          if sysctl "$key"; then sudo sysctl -w "$key=1"; fi
           xvfb-run -s "-screen 0 1440x900x24" desktop/check_linux.sh /usr/bin/contaautonomo
           sudo apt-get remove -yq contaautonomo
           test ! -e /opt/contaautonomo && test ! -e /etc/apparmor.d/contaautonomo
