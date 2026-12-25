@@ -5,6 +5,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-25
+
 ### Added
 - **Desktop program for macOS (trial).** ContaAutónomo as a program you
   double-click, without Docker or a terminal: it starts the app on this
@@ -28,6 +30,90 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   *Desktop (Windows, Linux)* builds, installs and checks both, and attaches
   them to each published release. The test suite also runs on Windows. See
   `desktop/README.md`.
+
+### Security
+- **The app can refuse foreign host names.** `TRUSTED_HOSTS` lists the names you
+  open it with; a request for any other name gets 400. Without it, a website
+  could point its own name at the app and reach first-run setup through your
+  browser (DNS rebinding). The desktop program accepts only `127.0.0.1` and
+  `localhost`; a server installation accepts any name until you set it.
+
+### Fixed
+- **The setup, security and settings pages say what the password does.** They
+  said it encrypts the database and the backups. It protects the login only:
+  the database is not encrypted, and backups are encrypted with the backup key
+  (or a separate backup password).
+- **File keys are the same on every system.** On Windows the keys stored for
+  uploads and invoice PDFs held backslashes, so report attachments lost their
+  names and a backup's files would not be found on another system.
+- **Settings opens when the backup folder cannot be used.** The Backup tab
+  shows no backups instead of an error page.
+
+## [2.1.1] - 2026-12-16
+
+### Security
+- **CSRF protection on first-run setup and login.** Both forms carry a CSRF
+  token and the app checks it, as every other form already did. Until now
+  another website open in the same browser could submit them: set the first
+  password of a new installation before its owner (locking the owner out) or
+  sign the browser in. The password change on the Security page and in
+  Settings carries the token in the form too, so it works without JavaScript.
+  A login page left open longer than an hour asks to sign in again.
+
+### Fixed
+- **A restore brings back all the data.** Restoring a backup into an
+  installation where some modules were off (a new one, for example) lost the
+  data of those modules: the restored modules stayed off, their tables did
+  not exist yet, and the columns a module adds to a core table were dropped,
+  so the tax forms came back without their status, amounts and read figures.
+  The restore now turns the backup's modules back on (Backup stays on), and
+  the data that has nowhere to go yet waits in `instance/restore_pending.json`
+  until the modules load at the restart. New module hook: `on_modules_loaded`.
+- Issuing an invoice replaced the number you entered (e.g. `2026-11`) with
+  `<year>/0001`. Issue now keeps a filled-in number; only the temporary
+  numbers of drafts made by Rectify and recurring templates are replaced with
+  the next number in the series. A kept `2026-11` counts as number 11 of the
+  2026 series, so the next assigned one is `2026/0012`.
+
+## [2.1.0] - 2026-12-04
+
+### Upgrading to 2.1.0
+- **Tax Data** (Taxes → Tax Data) is a new module that is on by default: the
+  yearly tax tables are checked and confirmed there, not in the code.
+- **Settings**: the report template moved from Settings → General to its own
+  tab, Settings → Reports. The automatic-backup switch and retention stay in
+  Settings → Backup. Both keep their values on upgrade.
+
+### Changes for module authors
+- Yearly tax tables are the modules' own: the core's `year_tables.py`
+  (`resolve`, `fallback_note`) is gone. A module keeps its tables keyed by
+  year, declares them to Tax Data as `year_table` capabilities and reads the
+  owner's confirmation with `taxdata.year_values`
+  (`modules/tax_es_forms/yearly.py` is an example).
+- Rules one module owns and another needs are registry functions, not core
+  code: the reverse-charge region check moved from the core
+  (`supplier_region.py`) to Spanish Tax Forms (`vat.reverse_charge_check`),
+  and so did the output VAT of an invoice (`vat.invoice_lines`, which Reports
+  calls; without it the report's income IVA cells show '–'). The core's
+  `invoice_vat.py` is now `invoice_amounts.py` with only `to_cents`,
+  `invoice_base_eur` and `customer_tax_type`; `invoice_output_vat` and
+  `invoice_vat_line` are in `modules/tax_es_forms/output_vat.py`.
+- `core.deployment_key(env_var, purpose, file_name)` takes the key file's
+  name (under `instance/`, moved with `<env_var>_FILE`) instead of an
+  `app.config` key: the core no longer defines `VERIFACTU_KEY_FILE` or
+  `BACKUP_KEY_FILE`. The environment variables work as before.
+- The core `Settings` model no longer has `report_template` (now Reports'
+  `reports_config`), `auto_backup_enabled` and `daily_backup_retention_count`
+  (now Backup's `backup_config`) or the unused `backup_retention_count`. An
+  upgraded database keeps the old columns; the modules copy their values once.
+  The report template is chosen in Settings → Reports.
+- `calculate_income_tax` has no Spanish fallback in the core any more: the
+  dashboard's built-in IRPF brackets are gone. Without a module that answers
+  (the IRPF Estimator for Spain), the dashboard shows no income tax and says
+  that no income tax module is enabled. The result keys are unchanged
+  (`income_tax`, `label`, `irpf_breakdown`).
+
+### Added
 - **Calendar module.** One month view (Calendar in the menu) of the dates
   modules offer, with an agenda, a filter per source and a link to each
   event's page. The Fiscal Calendar adds the last filing day of each form you
@@ -184,6 +270,18 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   in a log on that page (identifier, name, reason, files with their SHA-256),
   also after the document is gone. Removing the record status needs a
   reason, kept in the history.
+- **Tax Data module** (Taxes → Tax Data, on by default): the yearly tax
+  tables — Modelo 303 and 130 boxes, 390 casillas, the 347 threshold, the
+  RETA brackets and rate — with their state for a year, what each holds,
+  numbered steps and links to the official AEAT, BOE and Seguridad Social
+  pages. The owner confirms a table unchanged for a new year, or enters the
+  new 347 threshold or RETA values, in the app; the pages use them for that
+  year and stop warning (*"Figures for 2027 use the 2026 table"*, which now
+  links there). For Modelo 303, 130 and 390 the app compares its box numbers
+  with the official AEAT record layouts it ships and shows the result; a test
+  does the same on every run. Modelo 390 and 347 have 2026 tables (390
+  checked against the 2026 layout, 347 against RD 1065/2007 art. 33).
+  CONTRIBUTING.md → Annual Tax Data Update is a step-by-step guide.
 
 ### Changed
 - **Settings in the sidebar, Save where Settings was.** The settings tabs took
@@ -231,43 +329,7 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - The test suite keeps its runtime data in a temporary folder; it no longer
   writes logs or generated invoice PDFs into the checkout.
 
-### Security
-- **The app can refuse foreign host names.** `TRUSTED_HOSTS` lists the names you
-  open it with; a request for any other name gets 400. Without it, a website
-  could point its own name at the app and reach first-run setup through your
-  browser (DNS rebinding). The desktop program accepts only `127.0.0.1` and
-  `localhost`; a server installation accepts any name until you set it.
-- **CSRF protection on first-run setup and login.** Both forms carry a CSRF
-  token and the app checks it, as every other form already did. Until now
-  another website open in the same browser could submit them: set the first
-  password of a new installation before its owner (locking the owner out) or
-  sign the browser in. The password change on the Security page and in
-  Settings carries the token in the form too, so it works without JavaScript.
-  A login page left open longer than an hour asks to sign in again.
-
 ### Fixed
-- **The setup, security and settings pages say what the password does.** They
-  said it encrypts the database and the backups. It protects the login only:
-  the database is not encrypted, and backups are encrypted with the backup key
-  (or a separate backup password).
-- **File keys are the same on every system.** On Windows the keys stored for
-  uploads and invoice PDFs held backslashes, so report attachments lost their
-  names and a backup's files would not be found on another system.
-- **Settings opens when the backup folder cannot be used.** The Backup tab
-  shows no backups instead of an error page.
-- **A restore brings back all the data.** Restoring a backup into an
-  installation where some modules were off (a new one, for example) lost the
-  data of those modules: the restored modules stayed off, their tables did
-  not exist yet, and the columns a module adds to a core table were dropped,
-  so the tax forms came back without their status, amounts and read figures.
-  The restore now turns the backup's modules back on (Backup stays on), and
-  the data that has nowhere to go yet waits in `instance/restore_pending.json`
-  until the modules load at the restart. New module hook: `on_modules_loaded`.
-- Issuing an invoice replaced the number you entered (e.g. `2026-11`) with
-  `<year>/0001`. Issue now keeps a filled-in number; only the temporary
-  numbers of drafts made by Rectify and recurring templates are replaced with
-  the next number in the series. A kept `2026-11` counts as number 11 of the
-  2026 series, so the next assigned one is `2026/0012`.
 - System → Scheduled Tasks showed no last run for most jobs: runs were kept
   only in the memory of the worker that ran them, so the page was empty after
   a restart and on any other worker. The last 10 runs of each job are now
@@ -282,6 +344,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 - Documents: the edit form showed "None" in an empty description.
 - Documents: deleting a document deleted the stored files its duplicate
   still used; a stored file is now deleted only when nothing uses it.
+- **"Writing a Country Tax Module" in the README**: the example failed when
+  the module was enabled (it used `self._db`, which only a module with
+  `register_models` has) and imported `app`. It now uses `self.core`, reads
+  the customer saved at issue (`invoice_amounts.customer_tax_type`), shows
+  `get_tax_obligations` and `get_field_labels`, lists the hooks with what the
+  dashboard passes to them, and says which Spanish modules to turn off. A
+  test runs the example from the README. The Polish module's `on_enable` uses
+  the core the same way.
 
 ## [2.0.0] - 2026-11-20
 
@@ -300,13 +370,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   answer; when first enabled, the AI Agent copies the AI Parser's provider
   settings and keys once. CLI agents run only with `AI_AGENT_ALLOW_CLI=1` or
   `AI_PARSER_ALLOW_CLI=1`.
-- **Tax Data** (Taxes → Tax Data) is a new module that is on by default: the
-  yearly tax tables are checked and confirmed there, not in the code.
 - **Dashboard**: the Document Alerts and Fiscal Deadlines panels are gone; their
   alerts and deadlines are messages in the 🔔 bell (top right).
-- **Settings**: the report template moved from Settings → General to its own
-  tab, Settings → Reports. The automatic-backup switch and retention stay in
-  Settings → Backup. Both keep their values on upgrade.
 - **Not yet validated against the official systems**: the AEAT import files
   (Modelo 303, 130, 349, 390, 347). Import each once in the AEAT Sede before
   filing with it.
@@ -317,28 +382,6 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 These make 2.0.0 a major version; a module written for 1.x needs them:
 
-- Yearly tax tables are the modules' own: the core's `year_tables.py`
-  (`resolve`, `fallback_note`) is gone. A module keeps its tables keyed by
-  year, declares them to Tax Data as `year_table` capabilities and reads the
-  owner's confirmation with `taxdata.year_values`
-  (`modules/tax_es_forms/yearly.py` is an example).
-- Rules one module owns and another needs are registry functions, not core
-  code: the reverse-charge region check moved from the core
-  (`supplier_region.py`) to Spanish Tax Forms (`vat.reverse_charge_check`),
-  and so did the output VAT of an invoice (`vat.invoice_lines`, which Reports
-  calls; without it the report's income IVA cells show '–'). The core's
-  `invoice_vat.py` is now `invoice_amounts.py` with only `to_cents`,
-  `invoice_base_eur` and `customer_tax_type`; `invoice_output_vat` and
-  `invoice_vat_line` are in `modules/tax_es_forms/output_vat.py`.
-- `core.deployment_key(env_var, purpose, file_name)` takes the key file's
-  name (under `instance/`, moved with `<env_var>_FILE`) instead of an
-  `app.config` key: the core no longer defines `VERIFACTU_KEY_FILE` or
-  `BACKUP_KEY_FILE`. The environment variables work as before.
-- The core `Settings` model no longer has `report_template` (now Reports'
-  `reports_config`), `auto_backup_enabled` and `daily_backup_retention_count`
-  (now Backup's `backup_config`) or the unused `backup_retention_count`. An
-  upgraded database keeps the old columns; the modules copy their values once.
-  The report template is chosen in Settings → Reports.
 - Modules do not import each other or reach into another module: they call
   registry functions (`self.core.functions.call(name, ...)`) and declare their
   own in `get_functions()`. The test suite refuses new imports.
@@ -352,11 +395,6 @@ These make 2.0.0 a major version; a module written for 1.x needs them:
   can add a top-bar widget with `get_header_widgets()`.
 - Alerts for the owner go to the message center through `messages.post`
   instead of dashboard panels.
-- `calculate_income_tax` has no Spanish fallback in the core any more: the
-  dashboard's built-in IRPF brackets are gone. Without a module that answers
-  (the IRPF Estimator for Spain), the dashboard shows no income tax and says
-  that no income tax module is enabled. The result keys are unchanged
-  (`income_tax`, `label`, `irpf_breakdown`).
 
 ### Added
 - **Reverse charge must match the supplier's country**: an expense marked
@@ -414,8 +452,8 @@ These make 2.0.0 a major version; a module written for 1.x needs them:
   module.
 - **No module imports another module**: the API declares `api.check_token`,
   which Reports' API route uses instead of the module's `verify_token`; the
-  invoice output VAT Reports shows comes from Spanish Tax Forms through
-  `vat.invoice_lines`. The OpenAPI document lists `/expenses` while
+  invoice output-VAT rule Reports shares with Spanish Tax Forms moved to the
+  core (`invoice_vat.py`). The OpenAPI document lists `/expenses` while
   something provides `ledger.list_expenses`.
 - **PDF signing on the function registry**: PDF Signature declares
   `pdf.sign_invoice` and `pdf.signing_certificate`, PDF Verify
@@ -502,18 +540,6 @@ These make 2.0.0 a major version; a module written for 1.x needs them:
   Forms warns when uploaded Modelo 130/303/349 PDFs have no boxes read yet
   (uploads made before boxes were read on upload) and names them; Read filed
   boxes reads them.
-- **Tax Data module** (Taxes → Tax Data, on by default): the yearly tax
-  tables — Modelo 303 and 130 boxes, 390 casillas, the 347 threshold, the
-  RETA brackets and rate — with their state for a year, what each holds,
-  numbered steps and links to the official AEAT, BOE and Seguridad Social
-  pages. The owner confirms a table unchanged for a new year, or enters the
-  new 347 threshold or RETA values, in the app; the pages use them for that
-  year and stop warning (*"Figures for 2027 use the 2026 table"*, which now
-  links there). For Modelo 303, 130 and 390 the app compares its box numbers
-  with the official AEAT record layouts it ships and shows the result; a test
-  does the same on every run. Modelo 390 and 347 have 2026 tables (390
-  checked against the 2026 layout, 347 against RD 1065/2007 art. 33).
-  CONTRIBUTING.md → Annual Tax Data Update is a step-by-step guide.
 
 ### Changed
 
@@ -620,7 +646,7 @@ These make 2.0.0 a major version; a module written for 1.x needs them:
 - **Tax figures add each invoice in cents**: an invoice converted from
   another currency stores its EUR amount with many decimals, and the tax
   figures added the raw values, so Modelo 130 box 01 came out one cent above
-  the books. `invoice_amounts.to_cents` rounds every invoice amount to the cent (half
+  the books. `invoice_vat` now rounds every invoice amount to the cent (half
   up) before it is added: Modelo 303, 130, 390, 347, Reports and the IRPF
   Estimator.
 - **Modelo 130 breakdown on narrow screens and in print**: the amounts
@@ -629,14 +655,6 @@ These make 2.0.0 a major version; a module written for 1.x needs them:
   amounts stay in view. Each expense line and the Social Security total are
   in cents, so the parts add up to box 02 exactly (a capped difícil
   justificación showed 2000.01).
-- **"Writing a Country Tax Module" in the README**: the example failed when
-  the module was enabled (it used `self._db`, which only a module with
-  `register_models` has) and imported `app`. It now uses `self.core`, reads
-  the customer saved at issue (`invoice_amounts.customer_tax_type`), shows
-  `get_tax_obligations` and `get_field_labels`, lists the hooks with what the
-  dashboard passes to them, and says which Spanish modules to turn off. A
-  test runs the example from the README. The Polish module's `on_enable` uses
-  the core the same way.
 
 ## [1.7.0] - 2026-11-12
 
@@ -782,7 +800,10 @@ Everything up to 1.6.0. Versions 1.6.1 to 1.6.3 have no entries of their own.
 - Log-injection sanitization on user-controlled values.
 - `AUTH_CONFIG_PATH` env override; rate limits on backup/restore and AI parse.
 
-[Unreleased]: https://github.com/mborchuk/ContaAutonomo/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/mborchuk/ContaAutonomo/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/mborchuk/ContaAutonomo/compare/v2.1.1...v2.2.0
+[2.1.1]: https://github.com/mborchuk/ContaAutonomo/compare/v2.1.0...v2.1.1
+[2.1.0]: https://github.com/mborchuk/ContaAutonomo/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/mborchuk/ContaAutonomo/compare/v1.7.0...v2.0.0
 [1.7.0]: https://github.com/mborchuk/ContaAutonomo/compare/v1.6.3...v1.7.0
 [1.6.0]: https://github.com/mborchuk/ContaAutonomo/releases/tag/v1.6.0
