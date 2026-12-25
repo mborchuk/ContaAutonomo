@@ -1,11 +1,12 @@
 """
 What the desktop window does with an address or a response: show it, hand it
 to the user's browser, or save it. Plain Python, so tests/test_desktop_pages.py
-runs on any OS; window.py applies the answers.
+runs on any OS; window.py (macOS) and qt.py (Windows, Linux) apply the answers.
 """
+import mimetypes
 from urllib.parse import urlsplit
 
-# Schemes macOS may open for a link that leaves the app. Anything else
+# Schemes the system may open for a link that leaves the app. Anything else
 # (file:, a custom scheme) is not followed.
 OUTSIDE_SCHEMES = ('http', 'https', 'mailto', 'tel')
 DEFAULT_PORTS = {'http': 80, 'https': 443}
@@ -38,7 +39,12 @@ def is_attachment(disposition):
     return (disposition or '').split(';', 1)[0].strip().lower() == 'attachment'
 
 
-def file_name(suggested):
-    """A name for the save panel: never a path, never hidden or empty."""
+def file_name(suggested, mime_type=None):
+    """A name for the save panel: never a path, never hidden or empty. With
+    `mime_type`, a name without an ending gets that type's (Windows cannot
+    open a file without one)."""
     name = (suggested or '').replace('\\', '/').rsplit('/', 1)[-1].lstrip('.').strip()
-    return name or 'download'
+    name = name or 'download'
+    if mime_type and '.' not in name:
+        name += mimetypes.guess_extension(mime_type) or ''
+    return name

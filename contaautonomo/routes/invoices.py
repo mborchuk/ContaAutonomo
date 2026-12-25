@@ -595,7 +595,7 @@ def create_invoice():
             try:
                 pdf_content = _render_invoice_pdf(invoice)['pdf']
                 pdf_filename = f'invoice_{invoice.invoice_number}.pdf'
-                relative_path = os.path.join('invoices_pdf', pdf_filename)
+                relative_path = f'invoices_pdf/{pdf_filename}'
                 new_key = state.module_manager.core.storage.save(pdf_content, relative_path)
                 invoice.pdf_storage_key = new_key
                 invoice.pdf_hash = hashlib.sha256(pdf_content).hexdigest()
@@ -936,7 +936,7 @@ def generate_pdf(id):
 
         # Save via core.storage
         if storage:
-            relative_path = os.path.join('invoices_pdf', pdf_filename)
+            relative_path = f'invoices_pdf/{pdf_filename}'
             new_key = storage.save(pdf_content, relative_path)
             if hasattr(invoice, 'pdf_storage_key'):
                 invoice.pdf_storage_key = new_key

@@ -73,7 +73,8 @@ def test_scheduled_backup_runs_with_defaults(bk, tmp_path):
     files = _backups(bk)
     assert len(files) == 1 and files[0].endswith('.zip.enc')
     key_file = tmp_path / 'instance' / 'backup.key'
-    assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+    if os.name != 'nt':             # Windows: the user's folder is private
+        assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
     raw = (bk._backup_dir() / files[0]).read_bytes()
     assert bk._decrypt_bytes(raw, key_file.read_text().strip())[:2] == b'PK'
 
@@ -262,7 +263,8 @@ def test_rows_of_a_missing_table_wait_and_return_when_the_module_loads(bk, pendi
     assert ok, msg
     assert json.loads(pending.read_text())['tables']['tax_form'][0]['filed_boxes'] == \
         '{"27": "123.45"}'
-    assert stat.S_IMODE(pending.stat().st_mode) == 0o600
+    if os.name != 'nt':             # Windows: the user's folder is private
+        assert stat.S_IMODE(pending.stat().st_mode) == 0o600
 
     _create('tax_form')
     _sql("INSERT INTO tax_form (form_type, year, file_path) VALUES ('default', 2026, 'x')")
@@ -381,3 +383,15 @@ def test_values_of_columns_still_missing_keep_waiting(bk, pending):
     assert _sql('SELECT filed_boxes FROM tax_form').scalar() == '{"01": "1"}'
     rows = json.loads(pending.read_text())['columns']['tax_form']['rows']
     assert [r['synthetic_extra'] for r in rows] == ['waits']
+
+
+def test_settings_open_when_the_backup_folder_cannot_be_used(app, loaded_modules, tmp_path):
+    """E.g. a folder on a drive that is not connected."""
+    from contaautonomo.app import Settings, db
+    mod = loaded_modules.modules['backup']
+    (tmp_path / 'file').touch()
+    mod._get_config().backup_path = str(tmp_path / 'file' / 'backups')
+    db.session.commit()
+    assert mod._get_backup_list() == []
+    with app.test_request_context():
+        assert mod.get_settings_html(Settings.query.first())

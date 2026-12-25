@@ -18,6 +18,16 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   *Desktop (macOS)* builds it; with the project's Apple Developer ID secrets
   it signs and notarizes it and attaches it to each published release, so
   users open it without warnings. See `desktop/README.md`.
+- **Desktop program for Windows and Linux (trial).** The same program as on
+  macOS, for 64-bit Windows 10 and 11 (an installer that needs no
+  administrator) and Linux (a `.deb` for Ubuntu, Debian and Mint, a `.tar.gz`
+  for other distributions). It has its own window with uploads, downloads, PDF
+  previews and printing; closing the last window stops it. Data lives in
+  `%APPDATA%\ContaAutonomo` or `~/.local/share/contaautonomo`. The Windows
+  installer is not signed, so Windows asks to confirm it. The workflow
+  *Desktop (Windows, Linux)* builds, installs and checks both, and attaches
+  them to each published release. The test suite also runs on Windows. See
+  `desktop/README.md`.
 - **Calendar module.** One month view (Calendar in the menu) of the dates
   modules offer, with an agenda, a filter per source and a link to each
   event's page. The Fiscal Calendar adds the last filing day of each form you
@@ -236,6 +246,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   A login page left open longer than an hour asks to sign in again.
 
 ### Fixed
+- **The setup, security and settings pages say what the password does.** They
+  said it encrypts the database and the backups. It protects the login only:
+  the database is not encrypted, and backups are encrypted with the backup key
+  (or a separate backup password).
+- **File keys are the same on every system.** On Windows the keys stored for
+  uploads and invoice PDFs held backslashes, so report attachments lost their
+  names and a backup's files would not be found on another system.
+- **Settings opens when the backup folder cannot be used.** The Backup tab
+  shows no backups instead of an error page.
 - **A restore brings back all the data.** Restoring a backup into an
   installation where some modules were off (a new one, for example) lost the
   data of those modules: the restored modules stayed off, their tables did

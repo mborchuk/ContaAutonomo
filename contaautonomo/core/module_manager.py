@@ -1510,7 +1510,9 @@ class CoreServices:
         Returns:
             str: storage key for later retrieval
         """
-        relative_path = os.path.join(subfolder, filename)
+        # A key is stored in the database, so it is the same on every system
+        # (a backup may move between them): '/', also on Windows.
+        relative_path = f'{subfolder}/{filename}'
         return self._storage_backend.save(file_data, relative_path)
 
     def delete_file(self, storage_key):
@@ -1991,7 +1993,7 @@ class InvoiceService:
                 has_existing = self._core.storage.exists(storage_key)
             else:
                 # Legacy: check local path
-                legacy_path = os.path.join('invoices_pdf', pdf_filename)
+                legacy_path = f'invoices_pdf/{pdf_filename}'
                 has_existing = self._core.storage.exists(legacy_path)
             if has_existing:
                 raise ValueError(
@@ -2014,7 +2016,7 @@ class InvoiceService:
             replaced = self._core.storage.exists(storage_key)
 
         # Save via core.storage
-        relative_path = os.path.join('invoices_pdf', pdf_filename)
+        relative_path = f'invoices_pdf/{pdf_filename}'
         new_key = self._core.storage.save(content, relative_path)
 
         # Calculate and store hash + storage key
@@ -2117,7 +2119,7 @@ class InvoiceService:
             return key
         # Legacy fallback: convention-based local path
         pdf_filename = f'invoice_{invoice.invoice_number}.pdf'
-        legacy_path = os.path.join('invoices_pdf', pdf_filename)
+        legacy_path = f'invoices_pdf/{pdf_filename}'
         if self._core.storage.exists(legacy_path):
             return legacy_path
         return None

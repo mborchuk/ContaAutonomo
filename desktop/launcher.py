@@ -3,10 +3,11 @@ ContaAutónomo as a program you double-click (desktop build, see desktop/README.
 
 The launcher does what a server operator does by hand: it picks the data
 folder, creates the secret key on first run, starts the app on this computer
-only (127.0.0.1) with waitress, and opens it: on macOS in the program's own
-window (macos.py, window.py), elsewhere in the user's browser. On macOS Quit
-stops the server. Elsewhere, and with --headless, it runs until it is stopped
-(Ctrl+C or a termination signal).
+only (127.0.0.1) with waitress, and opens it in the program's own window:
+macos.py and window.py on macOS, qt.py on Windows and Linux. A Linux system
+that cannot show that window gets the user's browser instead. Quitting the
+window stops the server; with --headless it runs until it is stopped (Ctrl+C
+or a termination signal).
 
 The web app itself is unchanged: the same pages, downloads and uploads as in a
 browser. Everything here that does not need the GUI is plain Python, so
@@ -20,6 +21,7 @@ import re
 import secrets
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -34,6 +36,8 @@ TRUSTED_HOSTS = '127.0.0.1,localhost'   # the only names it answers to (web.py)
 SECRET_KEY_FILE = 'secret.key'
 LOCK_FILE = 'desktop.lock'
 URL_FILE = 'desktop.url'
+SHOW_FILE = 'desktop.show'         # a second launch asks for the window with it
+SHOW_TIMEOUT = 3                   # seconds for the running copy to answer that
 READY_TIMEOUT = 60                 # seconds for the app to answer /health
 ENV_FILE = 'contaautonomo.env'     # in the data folder; the desktop's .env
 
@@ -42,9 +46,10 @@ ENV_TEMPLATE = """\
 # One KEY=VALUE per line, as in the .env of a Docker installation; a line
 # starting with # is ignored. Quit and reopen the app after a change.
 
-# AI Agent and AI Parser: allow a coding-agent CLI installed on this Mac
-# (Claude Code, Kiro CLI). The programs are found in ~/.local/bin,
-# /opt/homebrew/bin and /usr/local/bin; give the full path otherwise.
+# AI Agent and AI Parser: allow a coding-agent CLI installed on this computer
+# (Claude Code, Kiro CLI). The programs are found on PATH; on macOS and Linux
+# also in ~/.local/bin, /opt/homebrew/bin and /usr/local/bin. Give the full
+# path otherwise.
 # AI_PARSER_ALLOW_CLI=1
 # AI_PARSER_CLAUDE_BIN=~/.local/bin/claude
 # AI_PARSER_KIRO_BIN=~/.local/bin/kiro-cli
@@ -53,7 +58,8 @@ _ENV_KEY = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Set by the launcher itself; a line in the file cannot move the data folder.
 _ENV_FILE_IGNORED = ('CONTAAUTONOMO_DATA_DIR',)
 # Where programs installed by the user live; a double-clicked macOS app
-# starts with PATH=/usr/bin:/bin:/usr/sbin:/sbin only.
+# starts with PATH=/usr/bin:/bin:/usr/sbin:/sbin only, and a Linux desktop
+# often without ~/.local/bin. Windows gives every program the user's PATH.
 USER_BIN_DIRS = ('~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin')
 
 logger = logging.getLogger('desktop')
@@ -142,10 +148,10 @@ def load_env_file(folder, environ=None):
 
 
 def extend_path(environ=None, platform=None, home=None):
-    """Add the folders of user-installed programs to PATH on macOS, after
-    the system ones, so the AI Agent finds a CLI such as `claude`."""
+    """Add the folders of user-installed programs to PATH (not on Windows),
+    after the system ones, so the AI Agent finds a CLI such as `claude`."""
     environ = os.environ if environ is None else environ
-    if (platform or sys.platform) != 'darwin':
+    if (platform or sys.platform).startswith('win'):
         return
     home = home or os.path.expanduser('~')
     parts = [p for p in environ.get('PATH', '').split(os.pathsep) if p]
@@ -154,6 +160,18 @@ def extend_path(environ=None, platform=None, home=None):
         if os.path.isdir(d) and d not in parts:
             parts.append(d)
     environ['PATH'] = os.pathsep.join(parts)
+
+
+def restore_library_path(environ=None):
+    """Linux: the packaged program starts with LD_LIBRARY_PATH set to its own
+    folder. Programs it starts (the browser, an AI CLI) must not get that."""
+    environ = os.environ if environ is None else environ
+    if not (sys.platform.startswith('linux') and getattr(sys, 'frozen', False)):
+        return
+    original = environ.pop('LD_LIBRARY_PATH_ORIG', None)
+    environ.pop('LD_LIBRARY_PATH', None)
+    if original:
+        environ['LD_LIBRARY_PATH'] = original
 
 
 def prepare_environment(folder, environ=None):
@@ -175,12 +193,14 @@ def prepare_environment(folder, environ=None):
 
 class SingleInstance:
     """An exclusive lock on instance/desktop.lock. A second launch finds it
-    taken, reads the running copy's address from instance/desktop.url and
-    opens it instead of starting another server on the same data."""
+    taken and has the running copy show its window (instance/desktop.show), or
+    opens its address (instance/desktop.url), instead of starting another
+    server on the same data."""
 
     def __init__(self, instance_dir):
         self.lock_path = os.path.join(instance_dir, LOCK_FILE)
         self.url_path = os.path.join(instance_dir, URL_FILE)
+        self.show_path = os.path.join(instance_dir, SHOW_FILE)
         self._file = None
 
     def acquire(self):
@@ -192,6 +212,7 @@ class SingleInstance:
             f.close()
             return False
         self._file = f
+        self.show_asked()           # left by a launch that nobody answered
         return True
 
     def running_url(self):
@@ -207,6 +228,30 @@ class SingleInstance:
         with open(tmp, 'w', encoding='utf-8') as f:
             f.write(url + '\n')
         os.replace(tmp, self.url_path)
+
+    def ask_to_show(self, timeout=SHOW_TIMEOUT):
+        """Ask the running copy for its window; False when it has none."""
+        if os.name == 'nt':
+            # Windows lets a program come to the front only if the one the
+            # user just started allows it (-1: any program).
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        with open(self.show_path, 'w', encoding='ascii'):
+            pass
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if not os.path.exists(self.show_path):
+                return True
+            time.sleep(0.1)
+        return not self.show_asked()
+
+    def show_asked(self):
+        """Whether a second launch asked for the window since the last call."""
+        try:
+            os.remove(self.show_path)
+        except OSError:             # not there; on Windows, also: just being written
+            return False
+        return True
 
     def release(self):
         if self._file is None:
@@ -327,8 +372,9 @@ def _attach(handler):
 
 def _wait_for_signal():
     stop = threading.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: stop.set())
+    for name in ('SIGINT', 'SIGTERM', 'SIGBREAK'):       # the last on Windows only
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), lambda *_: stop.set())
     while not stop.wait(1):
         pass
 
@@ -340,14 +386,42 @@ def _open(url):
         logger.warning('Could not open the browser; go to %s', url, exc_info=True)
 
 
+def _window_check():
+    """What this computer can show: 'window' (the app's pages), 'panel' (only
+    a small window next to the browser) or ''. macOS and Windows can show the
+    window; Linux systems differ (no screen, a missing library, graphics
+    drivers, no sandbox for the web engine), and Qt ends the process on some
+    of these, so another process tries it first (qt.check)."""
+    if not sys.platform.startswith('linux'):
+        return 'window'
+    program = [sys.executable] if getattr(sys, 'frozen', False) \
+        else [sys.executable, '-m', 'desktop.main']
+    try:
+        done = subprocess.run([*program, '--check-window'], timeout=READY_TIMEOUT,
+                              capture_output=True, text=True, errors='replace')
+    except subprocess.TimeoutExpired:
+        logger.warning('The window check did not finish')
+        return ''
+    answer = (done.stdout.split() or [''])[-1]
+    if answer != 'window':
+        logger.warning('No window on this system: %s', done.stderr.strip()[-500:])
+    return answer
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='ContaAutonomo')
     parser.add_argument('--headless', action='store_true',
                         help='serve only: no window, no browser, no Dock icon (tests, CI)')
     parser.add_argument('--no-browser', action='store_true',
-                        help='do not open the window (macOS) or the browser at start')
+                        help='do not open the window or the browser at start')
+    parser.add_argument('--check-window', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--port', type=int, default=PREFERRED_PORT)
     args, _unknown = parser.parse_known_args(argv)   # macOS may pass -psn_…
+
+    if args.check_window:
+        from desktop import qt
+        qt.check()
+        return 0
 
     folder = data_dir()
     log_file = None
@@ -367,11 +441,16 @@ def _report_failure(error, folder, headless):
     """Tell the user: a double-clicked program has no terminal to print to."""
     log_path = os.path.join(folder, 'logs', 'desktop.log')
     print(f'ContaAutonomo: {error} (see {log_path})', file=sys.stderr, flush=True)
-    if headless or sys.platform != 'darwin':
+    if headless:
         return
     try:
-        from desktop import macos
-        macos.show_error(str(error) or type(error).__name__, log_path)
+        if sys.platform == 'darwin':
+            from desktop import macos as gui
+        else:
+            from desktop import qt as gui
+            if not _window_check():
+                return
+        gui.show_error(str(error) or type(error).__name__, log_path)
     except Exception:
         logger.warning('Could not show the error', exc_info=True)
 
@@ -382,12 +461,13 @@ def _run(args, folder, log_file):
     if from_file:
         logger.info('Settings from %s: %s', ENV_FILE, ', '.join(sorted(from_file)))
     extend_path()
+    restore_library_path()
     instance = prepare_environment(folder)
     single = SingleInstance(instance)
     if not single.acquire():
         url = single.running_url()
         logger.info('Already running at %s; opening it', url)
-        if url and not args.headless:
+        if url and not args.headless and not single.ask_to_show():
             _open(url)
         return 0 if url else 1
 
@@ -428,9 +508,15 @@ def _run(args, folder, log_file):
             macos.run(server.url, folder, open_at_start=not args.no_browser,
                       on_quit=stop)
         else:
-            if not args.no_browser:
-                _open(server.url)
-            _wait_for_signal()
+            can_show = _window_check()
+            if can_show:
+                from desktop import qt
+                qt.run(server.url, folder, open_at_start=not args.no_browser, on_quit=stop,
+                       show_asked=single.show_asked, in_browser=can_show == 'panel')
+            else:
+                if not args.no_browser:
+                    _open(server.url)
+                _wait_for_signal()
         return 0
     finally:
         stop()

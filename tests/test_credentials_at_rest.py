@@ -34,7 +34,8 @@ def test_key_file_created_private(tmp_path, monkeypatch):
     monkeypatch.delenv('CREDENTIALS_KEY', raising=False)
     monkeypatch.setenv('CREDENTIALS_KEY_FILE', str(key_file))
     token = secret_box.encrypt(SECRET)
-    assert stat.S_IMODE(os.stat(key_file).st_mode) == 0o600
+    if os.name != 'nt':             # Windows: the user's folder is private
+        assert stat.S_IMODE(os.stat(key_file).st_mode) == 0o600
     assert secret_box.decrypt(token) == SECRET
 
 

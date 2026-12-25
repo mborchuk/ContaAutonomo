@@ -926,7 +926,12 @@ class BackupModule(BaseModule):
     def _get_backup_list(self):
         backups = []
         valid_ext = {'.zip', '.enc', '.encrypted', '.db'}
-        for folder in self._backup_folders():
+        try:
+            folders = self._backup_folders()
+        except OSError as e:        # e.g. on a drive that is not connected
+            logger.warning('The backup folder cannot be used: %s', e)
+            return backups          # Settings must open: the folder is changed there
+        for folder in folders:
             if not folder.exists():
                 continue
             for f in folder.iterdir():

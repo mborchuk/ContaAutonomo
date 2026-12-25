@@ -1,5 +1,5 @@
 # PyInstaller spec of the desktop build (desktop/README.md). Built by
-# desktop/build_macos.sh: `pyinstaller desktop/ContaAutonomo.spec`.
+# desktop/build_macos.sh, build_windows.ps1 and build_linux.sh.
 #
 # Modules are found at run time by listing modules/ and loading each
 # index.py from its file (ModuleManager.discover_modules), the invoice PDF
@@ -8,6 +8,7 @@
 # so PyInstaller follows their imports and bundles the libraries modules use
 # (boto3, reportlab, pyhanko, …) without importing the app at build time.
 import os
+import re
 import sys
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
@@ -65,24 +66,66 @@ for package in ('limits', 'sqlalchemy.dialects.sqlite', 'waitress'):
 if sys.platform == 'darwin':
     hiddenimports += ['desktop.macos', 'desktop.window', 'desktop.pages', 'AppKit', 'Foundation',
                      'WebKit', 'objc', 'PyObjCTools.AppHelper', 'PyObjCTools.MachSignals']
+else:
+    # Qt's license asks for its text to come with the program.
+    datas += [(os.path.join(ROOT, 'desktop', 'licenses', '*.txt'), 'licenses'),
+              (os.path.join(ROOT, 'LICENSE'), 'licenses')]
+
+# The Windows program's icon, made by its build script.
+ico = os.path.join(ROOT, 'build', 'desktop', 'ContaAutonomo.ico')
+excludes = ['tkinter', 'pytest', 'hypothesis', 'gunicorn', 'IPython', 'matplotlib']
+if sys.platform == 'darwin':
+    excludes.append('PySide6')      # Qt is the window of the other systems
 
 a = Analysis(
     [os.path.join(ROOT, 'desktop', 'main.py')],
     pathex=[ROOT],
     datas=datas,
     hiddenimports=hiddenimports,
-    excludes=['tkinter', 'pytest', 'hypothesis', 'gunicorn', 'IPython', 'matplotlib'],
+    excludes=excludes,
     noarchive=False,
 )
+def needed(path):
+    """False for what the libraries bring and the program never opens."""
+    path = path.replace('\\', '/')
+    name = os.path.basename(path)
+    if '/discovery_cache/documents/' in path:
+        return name == 'drive.v3.json'      # the only Google API a module calls this way
+    if 'PySide6/' in path:
+        if '/translations/' in path:        # Qt's own texts, e.g. in the PDF viewer
+            return re.search(r'(^|_)(en|es)([-_.]|$)', name) is not None
+        return not ('/qml/' in path or 'devtools_resources' in name
+                    or re.search('Quick3D|QuickControls2|QuickDialogs2|VirtualKeyboard'
+                                 '|virtualkeyboard', name))
+    return True
+
+
+# Linux: the system's own libraries stay out. Older copies of them stop the
+# graphics drivers of a newer system. Kept: what Python needs and what is not
+# on every system under the same name.
+SYSTEM_LIBRARIES = ('/lib/', '/lib64/', '/usr/lib/', '/usr/lib64/')
+KEPT = re.compile(r'lib(ssl|crypto|ffi|bz2|sqlite3|uuid|readline|ncursesw'
+                  r'|xcb-(cursor|icccm|image|keysyms|render-util|util))\.so')
+
+
+def bundled(name, source):
+    return needed(name) and not (sys.platform == 'linux' and source.startswith(SYSTEM_LIBRARIES)
+                                 and not KEPT.match(os.path.basename(name)))
+
+
+a.datas = [d for d in a.datas if needed(d[0])]
+a.binaries = [b for b in a.binaries if bundled(b[0], b[1])]
 pyz = PYZ(a.pure)
 
 exe = EXE(
     pyz,
     a.scripts,
-    [],
+    # Files without a stated encoding are UTF-8, as on macOS and Linux.
+    [('X utf8_mode=1', None, 'OPTION')],
     exclude_binaries=True,
     name=APP_NAME,
     console=False,
+    icon=ico if sys.platform == 'win32' else None,
     argv_emulation=False,
     target_arch=None,
     # A Developer ID ("Developer ID Application: Name (TEAMID)") signs every

@@ -32,6 +32,10 @@ def stored_expense(loaded_modules):
     loaded_modules.core.delete_file(key)
 
 
+def test_file_keys_are_the_same_on_every_system(stored_expense):
+    assert stored_expense.file_path == 'expenses_files/rptatt_ticket.jpg'
+
+
 def test_section_defaults(reports):
     sections = {s['id']: s for s in reports._get_available_sections()}
     assert sections['expenses']['has_files'] is True

@@ -232,7 +232,8 @@ def test_deployment_key_prefers_env_then_creates_private_file(loaded_modules,
     monkeypatch.delenv('VERIFACTU_KEY')
     first = core.deployment_key('VERIFACTU_KEY', 'test', 'verifactu.key')
     assert len(first) >= 32
-    assert stat.S_IMODE(os.stat(key_file).st_mode) == 0o600
+    if os.name != 'nt':             # Windows: the user's folder is private
+        assert stat.S_IMODE(os.stat(key_file).st_mode) == 0o600
     assert core.deployment_key('VERIFACTU_KEY', 'test', 'verifactu.key') == first
 
 

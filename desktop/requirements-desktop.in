@@ -1,9 +1,18 @@
 # Build tools of the desktop program (desktop/README.md), on top of the
-# runtime lock. Compiled on a Mac to desktop/requirements-macos.txt:
+# runtime lock. One lock per system. macOS, on a Mac:
 #   pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url \
 #     -o desktop/requirements-macos.txt desktop/requirements-desktop.in
+# Windows and Linux, on any system (the command is in each file's header):
+#   uv pip compile --python-platform <windows|x86_64-manylinux_2_34> --python-version 3.14 …
 -c ../requirements.txt
 pyinstaller==6.22.3
 waitress==3.0.2
 pyobjc-framework-Cocoa==13.1; sys_platform == "darwin"
 pyobjc-framework-WebKit==13.1; sys_platform == "darwin"
+# The window on Windows and Linux: Qt with its web engine.
+PySide6-WebEngine==6.12.1.140; sys_platform != "darwin"
+# What the packages of requirements.txt need on Windows only (that lock is
+# made on Linux): click's console colours, and the time zones, which Windows
+# does not have as files.
+colorama; sys_platform == "win32"
+tzdata; sys_platform == "win32"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ContaAutónomo
+Comment=Invoices, expenses and tax estimates for a Spanish autónomo
+Comment[es]=Facturas, gastos y estimación de impuestos para autónomos
+Exec=/opt/contaautonomo/ContaAutonomo
+Icon=contaautonomo
+Categories=Office;Finance;
+StartupWMClass=ContaAutonomo
+Terminal=false
