@@ -162,6 +162,18 @@ def extend_path(environ=None, platform=None, home=None):
     environ['PATH'] = os.pathsep.join(parts)
 
 
+def restore_library_path(environ=None):
+    """Linux: the packaged program starts with LD_LIBRARY_PATH set to its own
+    folder. Programs it starts (the browser, an AI CLI) must not get that."""
+    environ = os.environ if environ is None else environ
+    if not (sys.platform.startswith('linux') and getattr(sys, 'frozen', False)):
+        return
+    original = environ.pop('LD_LIBRARY_PATH_ORIG', None)
+    environ.pop('LD_LIBRARY_PATH', None)
+    if original:
+        environ['LD_LIBRARY_PATH'] = original
+
+
 def prepare_environment(folder, environ=None):
     """Set what the app reads when it is imported: the data folder, the
     secret key, the host names, production mode. Values already set are kept."""
@@ -375,12 +387,13 @@ def _open(url):
 
 
 def _window_check():
-    """Whether this computer can show the program's window: qt.check()'s exit
-    code. macOS and Windows can; Linux systems differ (no screen, a missing
-    library, no sandbox for the web engine), and Qt ends the process on
-    some of these, so another process tries it first."""
+    """What this computer can show: 'window' (the app's pages), 'panel' (only
+    a small window next to the browser) or ''. macOS and Windows can show the
+    window; Linux systems differ (no screen, a missing library, graphics
+    drivers, no sandbox for the web engine), and Qt ends the process on some
+    of these, so another process tries it first (qt.check)."""
     if not sys.platform.startswith('linux'):
-        return 0
+        return 'window'
     program = [sys.executable] if getattr(sys, 'frozen', False) \
         else [sys.executable, '-m', 'desktop.main']
     try:
@@ -388,11 +401,11 @@ def _window_check():
                               capture_output=True, text=True, errors='replace')
     except subprocess.TimeoutExpired:
         logger.warning('The window check did not finish')
-        return 1
-    if done.returncode:
-        logger.warning('No window on this system (%s): %s', done.returncode,
-                       done.stderr.strip()[-500:] or 'the web engine has no sandbox')
-    return done.returncode
+        return ''
+    answer = (done.stdout.split() or [''])[-1]
+    if answer != 'window':
+        logger.warning('No window on this system: %s', done.stderr.strip()[-500:])
+    return answer
 
 
 def main(argv=None):
@@ -407,7 +420,8 @@ def main(argv=None):
 
     if args.check_window:
         from desktop import qt
-        return qt.check()
+        qt.check()
+        return 0
 
     folder = data_dir()
     log_file = None
@@ -434,7 +448,7 @@ def _report_failure(error, folder, headless):
             from desktop import macos as gui
         else:
             from desktop import qt as gui
-            if _window_check() not in (0, gui.NO_SANDBOX):
+            if not _window_check():
                 return
         gui.show_error(str(error) or type(error).__name__, log_path)
     except Exception:
@@ -447,6 +461,7 @@ def _run(args, folder, log_file):
     if from_file:
         logger.info('Settings from %s: %s', ENV_FILE, ', '.join(sorted(from_file)))
     extend_path()
+    restore_library_path()
     instance = prepare_environment(folder)
     single = SingleInstance(instance)
     if not single.acquire():
@@ -493,11 +508,11 @@ def _run(args, folder, log_file):
             macos.run(server.url, folder, open_at_start=not args.no_browser,
                       on_quit=stop)
         else:
-            check = _window_check()
-            from desktop import qt
-            if check in (0, qt.NO_SANDBOX):
+            can_show = _window_check()
+            if can_show:
+                from desktop import qt
                 qt.run(server.url, folder, open_at_start=not args.no_browser, on_quit=stop,
-                       show_asked=single.show_asked, in_browser=check != 0)
+                       show_asked=single.show_asked, in_browser=can_show == 'panel')
             else:
                 if not args.no_browser:
                     _open(server.url)

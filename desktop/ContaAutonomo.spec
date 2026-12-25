@@ -100,8 +100,21 @@ def needed(path):
     return True
 
 
+# Linux: the system's own libraries stay out. Older copies of them stop the
+# graphics drivers of a newer system. Kept: what Python needs and what is not
+# on every system under the same name.
+SYSTEM_LIBRARIES = ('/lib/', '/lib64/', '/usr/lib/', '/usr/lib64/')
+KEPT = re.compile(r'lib(ssl|crypto|ffi|bz2|sqlite3|uuid|readline|ncursesw'
+                  r'|xcb-(cursor|icccm|image|keysyms|render-util|util))\.so')
+
+
+def bundled(name, source):
+    return needed(name) and not (sys.platform == 'linux' and source.startswith(SYSTEM_LIBRARIES)
+                                 and not KEPT.match(os.path.basename(name)))
+
+
 a.datas = [d for d in a.datas if needed(d[0])]
-a.binaries = [b for b in a.binaries if needed(b[0])]
+a.binaries = [b for b in a.binaries if bundled(b[0], b[1])]
 pyz = PYZ(a.pure)
 
 exe = EXE(

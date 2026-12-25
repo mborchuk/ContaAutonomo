@@ -15,7 +15,7 @@ import os
 import signal
 import sys
 
-from PySide6.QtCore import QSettings, QSize, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtCore import QEvent, QSettings, QSize, QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWebEngineCore import (QWebEngineDownloadRequest, QWebEnginePage,
@@ -34,7 +34,6 @@ MIN_SIZE = (720, 480)
 ZOOM_STEP, ZOOM_MIN, ZOOM_MAX = 1.1, 0.5, 3.0
 POLL_MS = 500                 # signals and a second launch are noticed this often
 MAX_RELOADS = 3               # after the web engine stopped by itself
-NO_SANDBOX = 3                # exit code of check()
 
 
 def open_outside(url):
@@ -363,12 +362,20 @@ def _sandbox_works():
 
 
 def check():
-    """Exit code for `--check-window` (Linux): 0 when the window can be used,
-    NO_SANDBOX when only plain Qt windows can. Without a usable screen Qt ends
-    the process itself, which is why this runs in a process of its own."""
-    sandbox = _sandbox_works()
-    _application()
-    return 0 if sandbox else NO_SANDBOX
+    """`--check-window` (Linux): print 'panel' when plain Qt windows work, then
+    'window' when the web engine does too. Where they do not, Qt ends the
+    process itself, which is why this runs in a process of its own."""
+    sandbox = _sandbox_works()              # before Qt starts its threads
+    app = _application()
+    print('panel', flush=True)
+    if not sandbox:
+        print('The web engine has no sandbox here', file=sys.stderr)
+        return
+    view = QWebEngineView()                 # starts the engine and its graphics
+    app.processEvents()
+    view.deleteLater()
+    app.sendPostedEvents(view, QEvent.Type.DeferredDelete)
+    print('window', flush=True)
 
 
 def show_error(message, log_path):

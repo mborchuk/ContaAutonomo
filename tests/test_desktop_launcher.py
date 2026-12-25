@@ -177,13 +177,31 @@ def test_window_check(monkeypatch):
 
     def run(command, **_):
         calls.append(command)
-        return subprocess.CompletedProcess(command, 3, '', '')
+        return subprocess.CompletedProcess(command, *answer)
+    answer = (0, 'panel\nwindow\n', '')
     monkeypatch.setattr(launcher.subprocess, 'run', run)
     monkeypatch.setattr(launcher.sys, 'platform', 'win32')
-    assert launcher._window_check() == 0 and not calls
+    assert launcher._window_check() == 'window' and not calls
     monkeypatch.setattr(launcher.sys, 'platform', 'linux')
-    assert launcher._window_check() == 3
+    assert launcher._window_check() == 'window'
     assert calls == [[sys.executable, '-m', 'desktop.main', '--check-window']]
+    answer = (-6, 'panel\n', 'Could not initialize GLX')      # the web engine died
+    assert launcher._window_check() == 'panel'
+    answer = (-6, '', 'no Qt platform plugin could be initialized')
+    assert launcher._window_check() == ''
+
+
+def test_started_programs_do_not_get_the_library_path(monkeypatch):
+    env = {'LD_LIBRARY_PATH': '/opt/contaautonomo/_internal'}
+    launcher.restore_library_path(env)
+    assert env                              # not the packaged program
+    monkeypatch.setattr(launcher.sys, 'platform', 'linux')
+    monkeypatch.setattr(launcher.sys, 'frozen', True, raising=False)
+    launcher.restore_library_path(env)
+    assert env == {}
+    env = {'LD_LIBRARY_PATH': '/opt/contaautonomo/_internal', 'LD_LIBRARY_PATH_ORIG': '/mine'}
+    launcher.restore_library_path(env)
+    assert env == {'LD_LIBRARY_PATH': '/mine'}
 
 
 # --- Port --------------------------------------------------------------------- #
