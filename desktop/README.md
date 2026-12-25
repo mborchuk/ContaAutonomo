@@ -262,7 +262,8 @@ It prints the address and serves until Ctrl+C.
 - **No automatic updates.** A new version is a new download; the data folder
   stays.
 - **Size:** about 250 MB installed and 100 MB to download on macOS (Python
-  and every library the modules use); @SIZE@.
+  and every library the modules use). Windows and Linux also bring the web
+  engine of the window: about 600 MB installed and 200 MB to download.
 - **Moving from Docker** is not covered yet. The data folder has the same
   layout as a Docker installation, but the keys there come from `.env`;
   a tested procedure comes with a release build.
