@@ -780,7 +780,7 @@
     <div style="background: var(--color-surface); padding: 30px; border-radius: 8px; box-shadow: var(--shadow-sm); margin-bottom: var(--space-6);">
         <h3 style="margin-top: 0;">Change Password</h3>
         <div style="background: var(--color-warning-bg); border: 1px solid var(--amber-400); padding: 12px; border-radius: 5px; margin-bottom: 20px; font-size: 14px;">
-            <strong>⚠️ Important:</strong> Your password encrypts your backups. Don't forget it!
+            <strong>⚠️ Important:</strong> Your password protects the login to the app. It does not encrypt the database or new backups. Remember it: the app cannot show it to you or send it by email.
         </div>
 
         <form method="POST" action="{{ url_for('auth.security') }}" onsubmit="return validatePasswordChange()">

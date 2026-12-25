@@ -246,6 +246,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   A login page left open longer than an hour asks to sign in again.
 
 ### Fixed
+- **The setup, security and settings pages say what the password does.** They
+  said it encrypts the database and the backups. It protects the login only:
+  the database is not encrypted, and backups are encrypted with the backup key
+  (or a separate backup password).
+- **File keys are the same on every system.** On Windows the keys stored for
+  uploads and invoice PDFs held backslashes, so report attachments lost their
+  names and a backup's files would not be found on another system.
+- **Settings opens when the backup folder cannot be used.** The Backup tab
+  shows no backups instead of an error page.
 - **A restore brings back all the data.** Restoring a backup into an
   installation where some modules were off (a new one, for example) lost the
   data of those modules: the restored modules stayed off, their tables did

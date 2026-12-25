@@ -133,9 +133,9 @@
 
         <div class="info-box">
             <strong>🔒 Security Notice:</strong>
-            Your password will be used to encrypt your database and backups.
-            Make sure to remember it - there's no way to recover it if lost!
-        </p>
+            Your password protects the login to the app. It does not encrypt the
+            database: anyone who can open the app's files can read your data.
+            Remember it: the app cannot show it to you or send it by email.
         </div>
 
         {% with messages = get_flashed_messages(with_categories=true) %}

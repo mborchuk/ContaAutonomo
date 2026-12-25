@@ -101,3 +101,17 @@ def test_password_change_forms_carry_the_token(auth_client, path):
     html = auth_client.get(path).get_data(as_text=True)
     form = html[html.index('action="/security"'):]
     assert TOKEN_FIELD.search(form[:form.index('</form>')])
+
+
+def test_pages_do_not_claim_the_password_encrypts_the_data(auth_client):
+    pages = {'/setup': auth_client.get('/setup').get_data(as_text=True)}
+    token = _token(auth_client, '/setup')
+    auth_client.post('/setup', data={'password': PASSWORD, 'confirm_password': PASSWORD,
+                                     'csrf_token': token})
+    for path in ('/security', '/settings'):
+        pages[path] = auth_client.get(path, follow_redirects=True).get_data(as_text=True)
+    for path, page in pages.items():
+        text = ' '.join(page.split())
+        assert 'Your password protects the login to the app. It does not encrypt the database' \
+            in text, path
+        assert 'password encrypts' not in text and 'used to encrypt' not in text, path
