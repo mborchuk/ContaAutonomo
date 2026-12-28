@@ -147,7 +147,7 @@ the checked year to the tables, so new installations do not warn:
 | Modelo 303 and 130 boxes | `modules/tax_es_forms/boxes.py` | `2027: {"303": MODELO_303_BOXES, "130": MODELO_130_BOXES},` in `BOX_TABLES`; bump `BOX_TABLE_VERSION` |
 | Modelo 390 casillas | `modules/tax_es_forms/boxes.py` | `2027: MODELO_390_BOXES,` in `MODELO_390_TABLES` |
 | Modelo 347 threshold | `modules/tax_es_forms/boxes.py` | `2027: _MODELO_347_RULES_2025,` in `MODELO_347_TABLES` (a new rules dict if the amount changed) |
-| RETA brackets and rate | `modules/reta_advisor/brackets.py` | The year in `BRACKET_TABLES` and `CONTRIBUTION_RATES`; bump `BRACKET_TABLE_VERSION` |
+| RETA brackets and rate | `modules/reta_advisor/brackets.py` | The year in `MINIMUM_BASES` and `CONTRIBUTION_RATES` (the quotas are calculated from both); bump `BRACKET_TABLE_VERSION` |
 | IRPF scales | `modules/tax_es_irpf/params/` | Copy `es_irpf_2026.json` to `es_irpf_2027.json` and correct what changed |
 | Filing calendar | `modules/fiscal_calendar/calendar_data.py` | The year in `VERIFIED_YEARS`, `WINDOW_OVERRIDES` for moved dates; bump `CALENDAR_VERSION` |
 

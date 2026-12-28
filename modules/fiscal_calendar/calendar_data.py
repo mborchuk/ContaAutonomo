@@ -26,13 +26,14 @@ the four quarterly Modelo 303 with three advance debits and one return.
 from datetime import date, timedelta
 
 # Bump + verify against AEAT when editing.
-CALENDAR_VERSION = "2026.2"
+CALENDAR_VERSION = "2026.3"
 
 # Fiscal years whose generated dates were checked against the AEAT calendar.
 VERIFIED_YEARS = (2026, 2027)
 
 # Quarterly forms: day 1-20 of the month after the quarter end; Q4 files
-# 1-30 January of the next year.
+# 1-30 January of the next year, but the retenciones (Modelo 111) 1-20 January
+# (Reglamento del IRPF, art. 108.1).
 QUARTERLY_FORMS = ('303', '130', '349', '111')
 
 _QUARTER_WINDOWS = {
@@ -41,10 +42,16 @@ _QUARTER_WINDOWS = {
     3: ((10, 1), (10, 20)),  # Q3 -> 1-20 Oct
     # Q4 handled specially (rolls into next January).
 }
+_Q4_LAST_DAY = {'111': 20}   # January; the other forms: 30
 
 # Per-year exceptions: (fiscal_year, form, period) -> (window_start, window_end).
 # Use for dates AEAT moves that the rules below do not produce.
-WINDOW_OVERRIDES = {}
+WINDOW_OVERRIDES = {
+    # The Renta campaign opens on a different day each April (AEAT Calendario
+    # del contribuyente 2026 and 2027).
+    (2025, '100', 'annual'): (date(2026, 4, 8), date(2026, 6, 30)),
+    (2026, '100', 'annual'): (date(2027, 4, 6), date(2027, 6, 30)),
+}
 
 
 def _next_working_day(day):
@@ -73,7 +80,8 @@ def _quarterly_entries(year):
             entries.append(_entry(form, f'Q{q}', f'Q{q} {year}', year, q,
                                   date(year, sm, sd), date(year, em, ed)))
         entries.append(_entry(form, 'Q4', f'Q4 {year}', year, 4,
-                              date(year + 1, 1, 1), date(year + 1, 1, 30)))
+                              date(year + 1, 1, 1),
+                              date(year + 1, 1, _Q4_LAST_DAY.get(form, 30))))
     return entries
 
 

@@ -2,11 +2,12 @@
 """
 RETA contribution brackets — versioned config data, keyed by year.
 
-The bracket table changes every year by BOE (standing rule F6-D1).
-Values below follow the published cotización-by-real-income table trajectory
-(reduced table ≤ €1,700/month, general table above; monthly quotas ≈ €200–590,
-MEI included). VERIFY against current Seguridad Social / BOE sources before
-each fiscal year — table version is shown in the UI.
+The bracket table changes every year by BOE (standing rule F6-D1). Each
+bracket has a minimum contribution base; the lowest monthly quota of the
+bracket is that base times the contribution rate of the year, MEI included.
+The quotas are calculated here, so a new rate changes every one of them.
+VERIFY against current Seguridad Social / BOE sources before each fiscal
+year — table version is shown in the UI.
 
 Sources to check on annual update:
   - https://www.seg-social.es (Cotización RETA / rendimientos netos)
@@ -22,46 +23,64 @@ a "verify" note until then. A release adds the year here.
 """
 from .yearly import resolve
 
-BRACKET_TABLE_VERSION = "2026.2"
+BRACKET_TABLE_VERSION = "2027.1"
 
 # Generic deduction applied to net yield before bracket lookup (7% general,
 # 3% for corporate autónomos — setting on the module page).
 GENERIC_DEDUCTION_PCT = 7.0
 
-# (lower_exclusive, upper_inclusive, monthly_quota)
-BRACKETS = [
-    (0.0,     670.0,  200.00),   # reduced table
-    (670.0,   900.0,  220.00),
-    (900.0,  1166.70, 260.00),
-    (1166.70, 1300.0, 291.00),
-    (1300.0,  1500.0, 294.00),
-    (1500.0,  1700.0, 294.00),
-    (1700.0,  1850.0, 350.00),   # general table
-    (1850.0,  2030.0, 370.00),
-    (2030.0,  2330.0, 390.00),
-    (2330.0,  2760.0, 415.00),
-    (2760.0,  3190.0, 440.00),
-    (3190.0,  3620.0, 465.00),
-    (3620.0,  4050.0, 490.00),
-    (4050.0,  6000.0, 530.00),
-    (6000.0,  None,   590.00),
+# (lower_exclusive, upper_inclusive, minimum contribution base), EUR a month:
+# Real Decreto-ley 13/2022, disposición transitoria primera, table for 2025
+# (BOE-A-2022-12482). The same bases apply in 2026 (Orden PJC/297/2026,
+# BOE-A-2026-7296) and in 2027 (Real Decreto-ley 46/2026, art. 3.4,
+# BOE-A-2026-26373), which only raises the maximum base of the last two
+# brackets; the advisor does not use the maximum bases.
+MINIMUM_BASES_2025 = [
+    (0.0,     670.0,   653.59),   # reduced table
+    (670.0,   900.0,   718.95),
+    (900.0,  1166.70,  849.67),
+    (1166.70, 1300.0,  950.98),   # general table
+    (1300.0,  1500.0,  960.78),
+    (1500.0,  1700.0,  960.78),
+    (1700.0,  1850.0, 1143.79),
+    (1850.0,  2030.0, 1209.15),
+    (2030.0,  2330.0, 1274.51),
+    (2330.0,  2760.0, 1356.21),
+    (2760.0,  3190.0, 1437.91),
+    (3190.0,  3620.0, 1519.61),
+    (3620.0,  4050.0, 1601.31),
+    (4050.0,  6000.0, 1732.03),
+    (6000.0,  None,   1928.10),
 ]
 
-
-# Tables per year. BRACKETS above is the 2026 table.
-BRACKET_TABLES = {
-    2026: BRACKETS,
+MINIMUM_BASES = {
+    2026: MINIMUM_BASES_2025,
+    2027: MINIMUM_BASES_2025,
 }
 
-# Total RETA contribution rate on the chosen base (quota = base × rate).
-# 2026: 31.50 % = contingencias comunes 28.30 + profesionales 1.30 + cese de
-# actividad 0.90 + formación profesional 0.10 + MEI 0.90, per the 2026
-# cotización order (Orden PJC/297/2026, BOE 31 March 2026). VERIFY each year
-# against the Seguridad Social; used by the IRPF what-if simulator to turn a
-# base into a monthly quota.
+# Total RETA contribution rate on the chosen base (quota = base × rate):
+# contingencias comunes 28.30 + profesionales 1.30 + cese de actividad 0.90 +
+# formación profesional 0.10 + MEI. The MEI rises every year until 2029
+# (Ley General de la Seguridad Social, disposición transitoria 43.ª): 0.90 in
+# 2026 (Orden PJC/297/2026, BOE 31 March 2026), 1.00 in 2027. Checked on
+# 28 December 2026; the cotización order for 2027 was not published yet.
+# VERIFY each year against the Seguridad Social; also used by the IRPF what-if
+# simulator to turn a base into a monthly quota.
 CONTRIBUTION_RATES = {
     2026: 31.50,
+    2027: 31.60,
 }
+
+
+def quotas(bases, rate_pct):
+    """The bracket table [(lower, upper, monthly quota)] of `bases` at a rate."""
+    return [(lower, upper, round(base * rate_pct / 100, 2)) for lower, upper, base in bases]
+
+
+# Tables per year: (lower_exclusive, upper_inclusive, monthly_quota).
+BRACKET_TABLES = {year: quotas(bases, CONTRIBUTION_RATES[year])
+                  for year, bases in MINIMUM_BASES.items()}
+BRACKETS = BRACKET_TABLES[2026]
 
 
 def contribution_rate_for_year(year):

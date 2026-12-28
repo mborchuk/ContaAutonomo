@@ -32,6 +32,21 @@ def test_deadline_on_weekend_moves_to_monday():
     assert q4[0]['window_end'] == date(2027, 2, 1)
 
 
+@pytest.mark.parametrize('year, last_day', [(2025, date(2026, 1, 20)), (2026, date(2027, 1, 20)),
+                                            (2027, date(2028, 1, 20))])
+def test_modelo_111_of_q4_closes_on_20_january(year, last_day):
+    q4 = [d for d in all_deadlines(years=[year])
+          if d['form'] == '111' and d['quarter'] == 4]
+    assert [d['window_end'] for d in q4] == [last_day]
+
+
+def test_renta_opens_on_the_day_the_aeat_set():
+    windows = {d['year']: (d['window_start'], d['window_end'])
+               for d in all_deadlines(years=[2025, 2026]) if d['form'] == '100'}
+    assert windows == {2025: (date(2026, 4, 8), date(2026, 6, 30)),
+                       2026: (date(2027, 4, 6), date(2027, 6, 30))}
+
+
 def test_upcoming_marks_window_open():
     # 10 April 2026 -> Q1 filing window (1-20 Apr) is OPEN.
     items = upcoming(30, today=date(2026, 4, 10), selected_forms={'303'})
