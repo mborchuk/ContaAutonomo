@@ -5,6 +5,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+- **RETA contributions for 2027.** The rate rises to 31.60 % (MEI 1.00 %); the
+  income brackets and minimum bases stay the same (Real Decreto-ley 46/2026).
+  Taxes → Tax Data shows the 2027 table as built in.
+
+### Fixed
+- **RETA Advisor: the monthly quotas were too low.** They did not include the
+  whole contribution rate: for 2026 by 5.88 to 17.35 EUR a month, depending on
+  the bracket. The year-end regularization forecast, the IRPF what-if
+  simulator and Tax Provision use the corrected quotas. They are now
+  calculated from the official minimum bases and the year's rate.
+- **Fiscal Calendar: Modelo 111 of the fourth quarter is due by 20 January**,
+  not at the end of the month. For 2026: 20 January 2027.
+- Fiscal Calendar: the Renta for 2026 opens on 6 April 2027, not 1 April.
+
 ## [2.2.0] - 2026-12-25
 
 ### Added

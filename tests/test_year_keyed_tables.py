@@ -96,4 +96,5 @@ def test_reta_projection_reports_table_used():
     assert own['table_year'] == min(BRACKET_TABLES) and own['table_fallback'] is False
     later = project(24000, 0, 12, year=max(BRACKET_TABLES) + 1)
     assert later['table_fallback'] is True
-    assert later['recommended_monthly_quota'] == own['recommended_monthly_quota']
+    newest = project(24000, 0, 12, year=max(BRACKET_TABLES))
+    assert later['recommended_monthly_quota'] == newest['recommended_monthly_quota']

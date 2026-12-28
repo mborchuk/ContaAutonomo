@@ -5,6 +5,7 @@ from datetime import date
 
 import pytest
 
+from modules.reta_advisor.brackets import contribution_rate_for_year
 from modules.tax_es_irpf.engine import Modelo130Input, minimo_for_region
 from modules.tax_es_irpf.simulator import (
     RESULT_KEYS, Baseline, Scenario, compare, quota_from_base, run, unchanged)
@@ -108,7 +109,8 @@ def test_region_change_uses_that_comunidad(synthetic_year):
 def test_reta_base_change_applies_to_the_months_left(synthetic_year):
     irpf = _irpf(synthetic_year)
     base, _ = irpf.simulator_baseline(TODAY)
-    assert base.months_remaining == 6 and base.contribution_rate_pct == 31.5
+    assert base.months_remaining == 6
+    assert base.contribution_rate_pct == contribution_rate_for_year(YEAR)[1]
     new_quota = quota_from_base(base.reta_base + 200.0, base.contribution_rate_pct)
     out = irpf.simulate(replace(unchanged(base), monthly_quota=new_quota), TODAY)
     delta = (new_quota - base.monthly_quota) * 6

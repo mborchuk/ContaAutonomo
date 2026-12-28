@@ -33,10 +33,11 @@ rules, stamped with `CALENDAR_VERSION`:
 | Forms | Period | Filing window |
 |-------|--------|---------------|
 | 303, 130, 349, 111 | Q1–Q3 | Days 1–20 of the month after the quarter ends |
-| 303, 130, 349, 111 | Q4 | 1–30 January of the following year |
+| 303, 130, 349 | Q4 | 1–30 January of the following year |
+| 111 | Q4 | 1–20 January of the following year |
 | 390 | Annual | 1–30 January of the following year |
 | 347 | Annual | 1 February – last day of February of the following year |
-| 100 (Renta) | Annual | 1 April – 30 June of the following year |
+| 100 (Renta) | Annual | 1 April – 30 June of the following year; the real first day is in `WINDOW_OVERRIDES` once the AEAT sets it (8 April 2026, 6 April 2027) |
 
 - A window that ends on a Saturday or Sunday moves to the following Monday.
 - **Filing plans.** A module can change a year's deadlines with a
@@ -46,7 +47,7 @@ rules, stamped with `CALENDAR_VERSION`:
   return (from 2027): the four quarterly 303 give way to three advance
   debits (20 April, 20 July, 20 October) and the yearly return (1–30
   January). Added dates are not shifted and are marked to verify.
-- Dates AEAT moves for other reasons (national holidays) go into
+- Dates AEAT moves for other reasons (national holidays, the start of the Renta) go into
   `WINDOW_OVERRIDES`, keyed by `(year, form, period)`.
 - Years in `VERIFIED_YEARS` were checked against the AEAT calendar. Other
   years are generated from the rules and marked *(verify)* in the calendar and

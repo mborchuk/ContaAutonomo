@@ -819,8 +819,8 @@ and `modules/calendar/README.md`).
 Spanish AEAT filing deadlines as local, versioned data — no external API.
 
 - Data: `calendar_data.py` generates deadline windows for any year for Modelos
-  303/130/349/111 (quarterly; Q4 files in January of the following year) and
-  390/100 (annual); weekend deadlines move to Monday; `WINDOW_OVERRIDES` for
+  303/130/349/111 (quarterly; Q4 files in January of the following year, 111 by
+  the 20th) and 390/100 (annual); weekend deadlines move to Monday; `WINDOW_OVERRIDES` for
   other AEAT changes. Years outside `VERIFIED_YEARS` are marked *(verify)*.
   Yearly checklist: `CONTRIBUTING.md` → *Annual Tax Data Update*.
 - Routes: `/fiscal-calendar/` (year view)
@@ -913,10 +913,11 @@ the year-end regularization. Estimate only.
 - Engine (`engine.py`, pure): YTD income − expenses (net where known) − generic
   deduction (7%/3%), linear annualization, 15-bracket lookup, regularization
   delta vs. actual `SSPayment` totals or the configured quota
-- Bracket table and contribution rate in `brackets.py`, keyed by year and
-  versioned. The `year_table` `es.reta` lets the owner confirm them for a new
-  year in Tax Data or enter the new rate, bracket limits and quotas; the
-  projection uses them for that year
+- Minimum contribution bases and contribution rate in `brackets.py`, keyed by
+  year and versioned; a bracket's monthly quota is base × rate. The
+  `year_table` `es.reta` lets the owner confirm them for a new year in Tax Data
+  or enter the new rate, bracket limits and quotas; the projection uses them
+  for that year
 - Tax panel contribution is display-only (`tax_total = 0`) — `tax_management`
   keeps owning the Social Security amount, so nothing is double-counted
 - Not modeled: tarifa plana, pluriactividad
@@ -991,7 +992,8 @@ Estimate only.
   figures. Nothing is saved: the page reads the profile without creating it
   and writes no row (tested). A RETA base change applies to the months left
   in the year; quota = base × the year's contribution rate
-  (`reta_advisor/brackets.py`, `CONTRIBUTION_RATES`, 31.50 % in 2026).
+  (`reta_advisor/brackets.py`, `CONTRIBUTION_RATES`: 31.50 % in 2026, 31.60 %
+  in 2027).
   Comunidades without a scale in the params use the state supletoria scale,
   with the engine's note. Not modelled: tarifa plana, pluriactividad.
 
