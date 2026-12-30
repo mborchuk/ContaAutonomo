@@ -16,6 +16,11 @@ updates:
       # breaking changes are reviewed individually.
       python-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Cannot sign a Facturae: see signxml in requirements.in. This also
+      # stops security updates to these versions; the alerts still appear.
+      - dependency-name: signxml
+        versions: [">=5.5.1"]
     commit-message:
       prefix: "deps"
 
