@@ -11,6 +11,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/).
   Taxes → Tax Data shows the 2027 table as built in.
 
 ### Fixed
+- **Facturae: the signature uses the element names of the official policy**,
+  `SigningCertificate` and `SignerRole`. Files signed by an earlier version
+  have `SigningCertificateV2`; export an invoice again to get a new file.
 - **RETA Advisor: the monthly quotas were too low.** They did not include the
   whole contribution rate: for 2026 by 5.88 to 17.35 EUR a month, depending on
   the bracket. The year-end regularization forecast, the IRPF what-if
