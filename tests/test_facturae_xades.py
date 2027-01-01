@@ -69,6 +69,30 @@ def test_sign_and_verify_with_facturae_policy(issued):
     assert xades.verify_facturae(signed, cert)        # raises if invalid
 
 
+def test_signed_properties_use_the_element_names_of_the_policy():
+    """The signature policy v3.1 names SigningCertificate and SignerRole, not
+    the V2 elements of the later XAdES standard."""
+    from base64 import b64decode
+
+    from cryptography.hazmat.primitives import hashes
+    from lxml import etree
+    pfx, cert = _pfx()
+    root = etree.fromstring(xades.sign_facturae(b'<Facturae/>', pfx, PASSWORD))
+    ns = {'xades': 'http://uri.etsi.org/01903/v1.3.2#',
+          'ds': 'http://www.w3.org/2000/09/xmldsig#'}
+    props = root.find('.//xades:SignedSignatureProperties', ns)
+    assert [etree.QName(el).localname for el in props] == [
+        'SigningTime', 'SigningCertificate', 'SignaturePolicyIdentifier', 'SignerRole']
+    entry = props.find('xades:SigningCertificate/xades:Cert', ns)
+    assert entry.find('xades:CertDigest/ds:DigestMethod', ns).get('Algorithm') == \
+        'http://www.w3.org/2001/04/xmlenc#sha256'
+    assert b64decode(entry.findtext('xades:CertDigest/ds:DigestValue', namespaces=ns)) == \
+        cert.fingerprint(hashes.SHA256())
+    assert entry.findtext('xades:IssuerSerial/ds:X509SerialNumber', namespaces=ns) == '777'
+    assert [el.text for el in props.findall('xades:SignerRole//xades:ClaimedRole', ns)] == \
+        ['emisor']
+
+
 def test_tampered_file_fails_verification(issued):
     from signxml.exceptions import InvalidSignature
     inv, settings, cust = issued

@@ -52,9 +52,14 @@ certificate — the export is signed with an enveloped
 |---------|-------|
 | Signature policy | `http://www.facturae.es/politica_de_firma_formato_facturae/politica_de_firma_formato_facturae_v3_1.pdf` |
 | Policy hash | SHA-1 `Ohixl6upD6av8N7pEvDABhEL6hM=` |
-| Signer role | `emisor` |
+| Signer role | `emisor`, in `SignerRole` |
+| Signing certificate | `SigningCertificate`: SHA-256 hash, issuer and serial number |
 | Signature | RSA-SHA256, certificate chain in `KeyInfo` |
 
+- The policy names `SigningCertificate` and `SignerRole`. `signxml` writes the
+  `SigningCertificateV2` and `SignerRoleV2` of a later standard unless
+  `use_deprecated_legacy_signing_certificate` is set, which needs 5.5.0.
+  Versions from 5.5.1 refuse the SHA-1 policy hash (see `requirements.in`).
 - The signed file downloads as `facturae_<number>.xsig`. Without a certificate
   the unsigned `.xml` is served as before; `?unsigned=1` forces it.
 - A wrong certificate password shows an error and serves nothing.
@@ -68,7 +73,9 @@ signature are accepted. Repeat after changing the certificate.
 
 - **Official validation** of a signed file with a real certificate has not
   been run from this repository (tests use a throwaway self-signed
-  certificate); do it once as described above.
+  certificate); do it once as described above. Check the issuer name too:
+  `signxml` writes it from the country to the name, while RFC 4514 starts with
+  the name.
 - **Validation of content**: run generated files through the official
   Facturae XSD and the EU EN 16931 reference validator before real B2B use.
 

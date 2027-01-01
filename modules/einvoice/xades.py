@@ -47,6 +47,7 @@ def load_pkcs12(pfx_bytes, password):
 
 def sign_facturae(xml_bytes, pfx_bytes, password):
     """Return the Facturae XML with an enveloped XAdES-EPES signature."""
+    from signxml.algorithms import DigestAlgorithm
     from signxml.xades import XAdESDataObjectFormat, XAdESSigner
     key, certs = load_pkcs12(pfx_bytes, password)
     root = etree.fromstring(xml_bytes)
@@ -55,6 +56,10 @@ def sign_facturae(xml_bytes, pfx_bytes, password):
         claimed_roles=[SIGNER_ROLE],
         data_object_format=XAdESDataObjectFormat(Description='Factura electrónica',
                                                  MimeType='text/xml'))
+    # The policy names SigningCertificate and SignerRole. Without this option
+    # signxml writes SigningCertificateV2 and SignerRoleV2 of a later standard.
+    signer.use_deprecated_legacy_signing_certificate = True
+    signer.legacy_signing_certificate_digest_algorithm = DigestAlgorithm.SHA256
     signed = signer.sign(root, key=key, cert=certs)
     return etree.tostring(signed, xml_declaration=True, encoding='UTF-8')
 
