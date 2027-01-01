@@ -12,7 +12,7 @@ urllib3>=2.8.1
 python-dateutil>=4.0.0
 reportlab>=5.2.0
 cryptography>=51.0.1
-boto3>=1.45.8
+boto3>=1.45.9
 google-cloud-storage>=3.18.2
 google-api-python-client>=2.204.1
 google-auth>=2.63.7
@@ -23,7 +23,7 @@ pyhanko
 # XAdES-EPES signature of Facturae e-invoices (einvoice module). 5.5.1 and
 # later refuse the SHA-1 hash that names the Facturae signature policy v3.1.
 # The same limit is in .github/dependabot.yml.
-signxml>=5.4.1,<5.5.1
+signxml>=5.5.0,<5.5.1
 Pillow
 pypdf>=7.4.2
 asn1crypto>=1.5.0
